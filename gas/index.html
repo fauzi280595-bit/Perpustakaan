@@ -1,0 +1,1557 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PustakaSekolah — Sistem Manajemen Perpustakaan Digital</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>tailwind.config = { darkMode: 'class' };</script>
+    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --gas-bg: #f8fafc;
+        --gas-surface: #ffffff;
+        --gas-surface-alt: #f1f5f9;
+        --gas-border: #e2e8f0;
+        --gas-text: #0f172a;
+        --gas-muted: #64748b;
+        --gas-accent: #1d4ed8;
+        --gas-accent-hover: #1e40af;
+        --gas-accent-soft: #eff6ff;
+      }
+      :root[data-skin="emerald-botanical"] {
+        --gas-bg: #f3f7f4;
+        --gas-surface: #ffffff;
+        --gas-surface-alt: #e8f0ea;
+        --gas-border: #d5e2d8;
+        --gas-text: #112219;
+        --gas-muted: #4b6756;
+        --gas-accent: #047857;
+        --gas-accent-hover: #065f46;
+        --gas-accent-soft: #ecfdf5;
+      }
+      :root[data-skin="warm-parchment"] {
+        --gas-bg: #faf7f2;
+        --gas-surface: #fffdf9;
+        --gas-surface-alt: #f3ece1;
+        --gas-border: #e4d8c8;
+        --gas-text: #2c2219;
+        --gas-muted: #6b5b4a;
+        --gas-accent: #b45309;
+        --gas-accent-hover: #92400e;
+        --gas-accent-soft: #fef3c7;
+      }
+      :root[data-skin="indigo-violet"] {
+        --gas-bg: #f6f6fb;
+        --gas-surface: #ffffff;
+        --gas-surface-alt: #ededf7;
+        --gas-border: #dcdced;
+        --gas-text: #1e1b4b;
+        --gas-muted: #58547a;
+        --gas-accent: #4338ca;
+        --gas-accent-hover: #3730a3;
+        --gas-accent-soft: #eef2ff;
+      }
+      :root[data-skin="midnight-slate"] {
+        --gas-bg: #020617;
+        --gas-surface: #0f172a;
+        --gas-surface-alt: #1e293b;
+        --gas-border: #1e293b;
+        --gas-text: #f1f5f9;
+        --gas-muted: #94a3b8;
+        --gas-accent: #2563eb;
+        --gas-accent-hover: #1d4ed8;
+        --gas-accent-soft: rgba(30, 58, 138, 0.35);
+      }
+      :root[data-skin="obsidian-emerald"] {
+        --gas-bg: #07120e;
+        --gas-surface: #0c1d16;
+        --gas-surface-alt: #132c22;
+        --gas-border: #1d3c30;
+        --gas-text: #ecfdf5;
+        --gas-muted: #8ab4a1;
+        --gas-accent: #10b981;
+        --gas-accent-hover: #059669;
+        --gas-accent-soft: rgba(6, 95, 70, 0.45);
+      }
+      :root[data-skin="royal-plum"] {
+        --gas-bg: #0c0a1d;
+        --gas-surface: #14112e;
+        --gas-surface-alt: #1f1a46;
+        --gas-border: #2c255e;
+        --gas-text: #eef2ff;
+        --gas-muted: #a5a1cb;
+        --gas-accent: #6366f1;
+        --gas-accent-hover: #4f46e5;
+        --gas-accent-soft: rgba(67, 56, 202, 0.4);
+      }
+      :root[data-skin="espresso-gold"] {
+        --gas-bg: #120e0b;
+        --gas-surface: #1d1712;
+        --gas-surface-alt: #2b221b;
+        --gas-border: #3c3026;
+        --gas-text: #fbf6ee;
+        --gas-muted: #c2b3a3;
+        --gas-accent: #d97706;
+        --gas-accent-hover: #b45309;
+        --gas-accent-soft: rgba(146, 64, 14, 0.4);
+      }
+
+      body {
+        font-family: 'DM Sans', system-ui, sans-serif;
+        background-color: var(--gas-bg) !important;
+        color: var(--gas-text) !important;
+      }
+      h1, h2, h3, h4, .font-display { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+      .font-mono { font-family: 'JetBrains Mono', monospace; }
+      .tabular-nums { font-variant-numeric: tabular-nums; }
+
+      :root[data-skin] header,
+      :root[data-skin] aside,
+      :root[data-skin] .bg-white {
+        background-color: var(--gas-surface) !important;
+        border-color: var(--gas-border) !important;
+        color: var(--gas-text);
+      }
+      :root[data-skin] .bg-slate-50 {
+        background-color: var(--gas-surface-alt) !important;
+        border-color: var(--gas-border) !important;
+      }
+      :root[data-skin] .border-slate-200,
+      :root[data-skin] .border-slate-300,
+      :root[data-skin] .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+        border-color: var(--gas-border) !important;
+      }
+      :root[data-skin] .text-slate-900 { color: var(--gas-text) !important; }
+      :root[data-skin] .text-slate-600,
+      :root[data-skin] .text-slate-500 { color: var(--gas-muted) !important; }
+      :root[data-skin] .bg-blue-700 { background-color: var(--gas-accent) !important; color: #ffffff !important; }
+      :root[data-skin] .bg-blue-700:hover,
+      :root[data-skin] .hover\:bg-blue-800:hover { background-color: var(--gas-accent-hover) !important; }
+      :root[data-skin] .text-blue-700 { color: var(--gas-accent) !important; }
+      :root[data-skin] .bg-blue-50 { background-color: var(--gas-accent-soft) !important; }
+      :root[data-skin="midnight-slate"] input,
+      :root[data-skin="midnight-slate"] select,
+      :root[data-skin="obsidian-emerald"] input,
+      :root[data-skin="obsidian-emerald"] select,
+      :root[data-skin="royal-plum"] input,
+      :root[data-skin="royal-plum"] select,
+      :root[data-skin="espresso-gold"] input,
+      :root[data-skin="espresso-gold"] select {
+        background-color: var(--gas-surface-alt) !important;
+        border-color: var(--gas-border) !important;
+        color: var(--gas-text) !important;
+      }
+    </style>
+  </head>
+  <body class="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
+    <!-- Top Bar (Public View) -->
+    <div id="public-shell">
+      <header class="sticky top-0 z-30 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <span class="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap">PustakaSekolah</span>
+          <nav class="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300">
+            <a href="#katalog" class="hover:text-slate-900 dark:hover:text-white">Katalog Buku</a>
+            <a href="#kunjungan" class="hover:text-slate-900 dark:hover:text-white">Buku Tamu</a>
+            <a href="#lokasi-rak" class="hover:text-slate-900 dark:hover:text-white">Lokasi Rak</a>
+            <a href="#ketentuan" class="hover:text-slate-900 dark:hover:text-white">Ketentuan</a>
+          </nav>
+          <div class="flex items-center gap-2">
+            <select
+              aria-label="Pilih Tema dan Skin"
+              onchange="setGasSkin(this.value)"
+              class="gas-skin-select px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg"
+            ></select>
+            <button
+              id="btn-open-login"
+              onclick="openLoginModal()"
+              class="px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg whitespace-nowrap"
+            >
+              Masuk Petugas
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+        <section class="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-6">
+          <div class="max-w-2xl space-y-3">
+            <p class="text-xs font-medium text-blue-700">Perpustakaan Digital Sekolah · Google Apps Script Edition</p>
+            <h1 class="text-2xl sm:text-4xl font-bold tracking-tight text-slate-900">
+              Temukan buku pelajaran, referensi, dan literasi sekolah dengan cepat.
+            </h1>
+            <p class="text-sm text-slate-600">
+              Telusuri ketersediaan stok buku, kode rak penyimpanan, catat kunjungan perpustakaan, dan lihat informasi pengarang secara langsung.
+            </p>
+          </div>
+          <div id="public-kpi-strip" class="grid grid-cols-2 lg:grid-cols-5 gap-4 pt-4 border-t border-slate-200"></div>
+        </section>
+
+        <section id="katalog" class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-xl font-bold text-slate-900">Daftar Katalog Buku</h2>
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="pub-search" type="search" placeholder="Cari judul, pengarang, ISBN..." oninput="renderPublicCatalog()" class="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg w-64" />
+              <select id="pub-cat" onchange="renderPublicCatalog()" class="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"></select>
+              <select id="pub-rack" onchange="renderPublicCatalog()" class="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"></select>
+            </div>
+          </div>
+          <div id="public-books-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></div>
+        </section>
+
+        <section id="kunjungan" class="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">Buku Tamu Digital Perpustakaan</h2>
+              <p class="text-xs text-slate-500">Catat kunjungan Anda (membaca, meminjam buku, mengerjakan tugas, atau keperluan lain).</p>
+            </div>
+            <div id="pub-visit-counter" class="text-xs font-mono text-slate-600"></div>
+          </div>
+          <div id="pub-visit-feedback" class="hidden p-3 rounded-lg text-xs border"></div>
+          <form onsubmit="submitPublicVisitGas(event)" class="grid grid-cols-1 md:grid-cols-12 gap-3 text-sm items-end">
+            <div class="md:col-span-3 space-y-1">
+              <label class="text-xs font-medium text-slate-600">Jenis Pengunjung</label>
+              <select id="pub-visit-mode" onchange="togglePublicVisitMode()" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                <option value="member">Anggota Terdaftar</option>
+                <option value="guest">Tamu / Non-Anggota</option>
+              </select>
+            </div>
+            <div id="pub-visit-member-group" class="md:col-span-4 space-y-1">
+              <label class="text-xs font-medium text-slate-600">Kode Barcode Anggota (Scan / Enter Otomatis Tercatat)</label>
+              <div class="flex gap-1.5">
+                <input id="pub-visit-code" type="text" placeholder="Scan barcode atau ketik lalu Enter: LIB-2026-0001" class="flex-1 px-3 py-2 border border-slate-300 rounded-lg font-mono uppercase" />
+                <button type="button" onclick="openScannerForPublicVisit()" class="px-3 py-2 text-xs font-medium border border-slate-300 rounded-lg bg-slate-50 whitespace-nowrap">Alat Scanner</button>
+              </div>
+            </div>
+            <div id="pub-visit-guest-group" class="hidden md:col-span-4 grid grid-cols-2 gap-2">
+              <div class="space-y-1">
+                <label class="text-xs font-medium text-slate-600">Nama Pengunjung</label>
+                <input id="pub-visit-name" type="text" placeholder="Nama lengkap" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+              </div>
+              <div class="space-y-1">
+                <label class="text-xs font-medium text-slate-600">Kelas / Instansi</label>
+                <input id="pub-visit-ident" type="text" placeholder="XI IPA / Tamu" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+              </div>
+            </div>
+            <div class="md:col-span-3 space-y-1">
+              <label class="text-xs font-medium text-slate-600">Tujuan Kunjungan</label>
+              <select id="pub-visit-purpose" class="w-full px-3 py-2 border border-slate-300 rounded-lg">
+                <option>Membaca di Tempat</option>
+                <option>Meminjam Buku</option>
+                <option>Mengembalikan Buku</option>
+                <option>Belajar / Mengerjakan Tugas</option>
+                <option>Akses Komputer / Internet</option>
+                <option>Konsultasi Referensi</option>
+                <option>Lainnya</option>
+              </select>
+            </div>
+            <div class="md:col-span-2">
+              <button type="submit" class="w-full py-2 px-4 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg whitespace-nowrap">Catat Kunjungan</button>
+            </div>
+            <div class="md:col-span-12">
+              <input id="pub-visit-notes" type="text" placeholder="Catatan kegiatan (opsional, misalnya: Membaca buku fisika atau mengerjakan tugas kelompok)" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg" />
+            </div>
+          </form>
+        </section>
+
+        <section id="lokasi-rak" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+            <h3 class="text-base font-bold text-slate-900">Daftar Rak Penyimpanan</h3>
+            <div id="public-racks-list" class="divide-y divide-slate-200 text-sm"></div>
+          </div>
+          <div id="ketentuan" class="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+            <h3 class="text-base font-bold text-slate-900">Ketentuan Peminjaman</h3>
+            <div id="public-rules-box" class="text-sm text-slate-600 space-y-2"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Staff Workspace Shell -->
+    <div id="staff-shell" class="hidden min-h-screen flex">
+      <aside class="w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 hidden lg:flex flex-col shrink-0">
+        <div class="h-16 px-5 border-b border-slate-200 dark:border-slate-800 flex items-center">
+          <span class="font-display font-bold text-slate-900 dark:text-slate-100">PustakaSekolah</span>
+        </div>
+        <nav id="staff-nav" class="flex-1 p-3 space-y-1 text-sm"></nav>
+        <div class="p-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+          <div>
+            <label class="block text-[11px] font-medium text-slate-500 mb-1">Tema &amp; Skin</label>
+            <select
+              aria-label="Pilih Tema dan Skin Sidebar"
+              onchange="setGasSkin(this.value)"
+              class="gas-skin-select w-full px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg"
+            ></select>
+          </div>
+          <button onclick="switchMode('public')" class="w-full px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-left">Lihat Katalog Publik</button>
+          <button onclick="handleLogout()" class="w-full px-3 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg text-left">Keluar</button>
+        </div>
+      </aside>
+
+      <div class="flex-1 flex flex-col min-w-0">
+        <header class="h-16 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between gap-4">
+          <div class="flex items-center gap-3">
+            <select id="mobile-staff-nav" onchange="switchStaffTab(this.value)" class="lg:hidden px-2.5 py-1.5 text-xs border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950"></select>
+            <span id="staff-breadcrumb" class="font-semibold text-sm text-slate-900 dark:text-slate-100">Dashboard Statistik</span>
+          </div>
+          <div class="flex items-center gap-3 text-xs">
+            <select
+              aria-label="Pilih Tema dan Skin Header"
+              onchange="setGasSkin(this.value)"
+              class="gas-skin-select px-2.5 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-slate-50 dark:bg-slate-800"
+            ></select>
+            <span id="staff-user-badge" class="text-slate-600 dark:text-slate-300"></span>
+            <button onclick="handleLogout()" class="lg:hidden px-2.5 py-1.5 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800 rounded-lg">Keluar</button>
+          </div>
+        </header>
+        <main id="staff-main" class="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-6"></main>
+      </div>
+    </div>
+
+    <!-- Login / First-Run Setup Modal -->
+    <div id="login-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+      <div class="w-full max-w-md bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 id="login-title" class="text-base font-bold text-slate-900">Masuk Petugas</h3>
+          <button onclick="closeLoginModal()" class="text-slate-500 hover:text-slate-900 text-sm">Tutup</button>
+        </div>
+        <div id="login-info" class="hidden p-3 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-900"></div>
+        <div id="login-error" class="hidden p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700"></div>
+        <form onsubmit="submitAuth(event)" class="space-y-3">
+          <div id="setup-name-group" class="hidden space-y-1">
+            <label class="text-xs font-medium text-slate-700">Nama Super Admin</label>
+            <input id="auth-name" type="text" value="Kepala Perpustakaan" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" />
+          </div>
+          <div class="space-y-1">
+            <label class="text-xs font-medium text-slate-700">Email</label>
+            <input id="auth-email" type="email" required placeholder="superadmin@perpustakaan.sch.id" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" />
+          </div>
+          <div class="space-y-1">
+            <label class="text-xs font-medium text-slate-700">Kata Sandi</label>
+            <input id="auth-password" type="password" required class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" />
+          </div>
+          <button type="submit" class="w-full py-2.5 text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg">Lanjutkan</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Hardware Barcode Scanner Modal -->
+    <div id="scanner-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" onclick="focusGasScannerInput()">
+      <div class="w-full max-w-md bg-white border border-slate-200 rounded-xl p-5 space-y-4" onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-bold text-slate-900">Scan Barcode Anggota (Alat Scanner)</h3>
+          <button type="button" onclick="closeScannerModal()" class="text-xs text-slate-500 hover:text-slate-900">Tutup</button>
+        </div>
+        <div class="p-3.5 rounded-lg bg-blue-50 border border-blue-200 text-xs text-slate-700 leading-relaxed">
+          Arahkan alat barcode scanner (USB/Bluetooth) ke kartu anggota. Hasil pindaian otomatis masuk dan terdeteksi saat scanner menekan <strong>Enter</strong>.
+        </div>
+        <form onsubmit="applyManualBarcode(event)" class="flex gap-2">
+          <input id="manual-barcode-input" type="text" placeholder="Pindai atau ketik kode: LIB-2026-0001" class="flex-1 px-3 py-2 text-sm font-mono uppercase border border-slate-300 rounded-lg" />
+          <button type="submit" class="px-4 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg">Deteksi</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Member Barcode Profile Modal -->
+    <div id="barcode-card-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+      <div class="w-full max-w-lg bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-bold text-slate-900">Kartu Barcode Anggota</h3>
+          <button onclick="document.getElementById('barcode-card-modal').classList.add('hidden')" class="text-xs text-slate-500 hover:text-slate-900">Tutup</button>
+        </div>
+        <div id="barcode-card-info" class="border border-slate-200 rounded-lg p-4 bg-slate-50 space-y-3">
+          <div id="barcode-member-meta" class="text-sm"></div>
+          <div class="bg-white border border-slate-200 rounded p-3 flex justify-center">
+            <svg id="member-barcode-svg"></svg>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button onclick="window.print()" class="px-3.5 py-2 text-xs font-medium border border-slate-300 rounded-lg">Cetak</button>
+          <button onclick="downloadMemberBarcodePng()" class="px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg">Unduh Barcode PNG</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const GAS_SKINS = [
+        { id: 'classic-blue', label: 'Biru Klasik (Terang)', mode: 'light' },
+        { id: 'emerald-botanical', label: 'Hijau Zamrud (Terang)', mode: 'light' },
+        { id: 'warm-parchment', label: 'Kertas Pustaka (Terang)', mode: 'light' },
+        { id: 'indigo-violet', label: 'Nila Akademik (Terang)', mode: 'light' },
+        { id: 'midnight-slate', label: 'Gelap Arang (Gelap)', mode: 'dark' },
+        { id: 'obsidian-emerald', label: 'Obsidian Zamrud (Gelap)', mode: 'dark' },
+        { id: 'royal-plum', label: 'Malam Indigo (Gelap)', mode: 'dark' },
+        { id: 'espresso-gold', label: 'Kopi & Emas (Gelap)', mode: 'dark' },
+      ];
+
+      function resolveInitialGasSkin() {
+        const saved = localStorage.getItem('pustaka_gas_skin');
+        if (saved && GAS_SKINS.some(function (s) { return s.id === saved; })) return saved;
+        return localStorage.getItem('pustaka_gas_theme') === 'dark' ? 'midnight-slate' : 'classic-blue';
+      }
+
+      const state = {
+        token: null,
+        user: null,
+        needsSetup: false,
+        activeTab: 'dashboard',
+        selectedYear: new Date().getFullYear(),
+        skin: resolveInitialGasSkin(),
+        publicData: null,
+        master: null,
+        loansData: null,
+        visitsData: null,
+        visitFilters: { range: '30d', purpose: '', q: '' },
+        dashboard: null,
+        cart: [],
+        selectedMemberId: null,
+        scannerCallback: null,
+        currentBarcodeMember: null,
+      };
+
+      function applyGasSkin() {
+        const meta = GAS_SKINS.find(function (s) { return s.id === state.skin; }) || GAS_SKINS[0];
+        const isDark = meta.mode === 'dark';
+        document.documentElement.dataset.skin = meta.id;
+        document.documentElement.classList.toggle('dark', isDark);
+
+        const optionsHtml =
+          '<optgroup label="Tema Terang">' +
+          GAS_SKINS.filter(function (s) { return s.mode === 'light'; }).map(function (s) {
+            return '<option value="' + s.id + '"' + (s.id === meta.id ? ' selected' : '') + '>' + esc(s.label) + '</option>';
+          }).join('') +
+          '</optgroup>' +
+          '<optgroup label="Tema Gelap">' +
+          GAS_SKINS.filter(function (s) { return s.mode === 'dark'; }).map(function (s) {
+            return '<option value="' + s.id + '"' + (s.id === meta.id ? ' selected' : '') + '>' + esc(s.label) + '</option>';
+          }).join('') +
+          '</optgroup>';
+
+        document.querySelectorAll('.gas-skin-select').forEach(function (sel) {
+          sel.innerHTML = optionsHtml;
+          sel.value = meta.id;
+        });
+      }
+
+      function setGasSkin(skinId) {
+        state.skin = skinId;
+        localStorage.setItem('pustaka_gas_skin', skinId);
+        applyGasSkin();
+      }
+
+      function callGas(fnName) {
+        const args = Array.prototype.slice.call(arguments, 1);
+        return new Promise(function (resolve, reject) {
+          const runner = google.script.run
+            .withSuccessHandler(resolve)
+            .withFailureHandler(function (err) {
+              reject(new Error(err && err.message ? err.message : 'Terjadi kesalahan server Apps Script'));
+            });
+          runner[fnName].apply(runner, args);
+        });
+      }
+
+      function esc(str) {
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function rupiah(n) {
+        return 'Rp' + Number(n || 0).toLocaleString('id-ID');
+      }
+
+      function initApp() {
+        applyGasSkin();
+        callGas('getAuthStatus').then(function (st) {
+          state.needsSetup = !!st.needsSetup;
+        });
+        loadPublicCatalog();
+      }
+
+      function loadPublicCatalog() {
+        callGas('getPublicCatalog', {}).then(function (data) {
+          state.publicData = data;
+          const catSel = document.getElementById('pub-cat');
+          catSel.innerHTML = '<option value="">Semua Kategori</option>' +
+            data.categories.map(function (c) {
+              return '<option value="' + c.id + '">' + esc(c.name) + '</option>';
+            }).join('');
+          const rackSel = document.getElementById('pub-rack');
+          rackSel.innerHTML = '<option value="">Semua Rak</option>' +
+            data.racks.map(function (r) {
+              return '<option value="' + r.id + '">' + esc(r.code + ' · ' + r.name) + '</option>';
+            }).join('');
+
+          document.getElementById('public-kpi-strip').innerHTML = [
+            ['Total Judul Koleksi', data.summary.totalTitles],
+            ['Eksemplar Tersedia', data.summary.availableStock + ' / ' + data.summary.totalStock],
+            ['Kategori & Rak', data.summary.categoryCount + ' Kat · ' + data.summary.rackCount + ' Rak'],
+            ['Tarif Denda Harian', rupiah(data.summary.finePerDay) + ' / hari'],
+            ['Kunjungan Hari Ini', (data.summary.todayVisitsCount || 0) + ' kunjungan'],
+          ].map(function (item) {
+            return '<div class="p-3 bg-slate-50 border border-slate-200 rounded-lg"><p class="text-xs text-slate-500">' +
+              esc(item[0]) + '</p><p class="text-lg font-bold text-slate-900 tabular-nums mt-0.5">' + esc(item[1]) + '</p></div>';
+          }).join('');
+
+          const visitCounter = document.getElementById('pub-visit-counter');
+          if (visitCounter) {
+            visitCounter.textContent = 'Hari ini: ' + (data.summary.todayVisitsCount || 0) + ' kunjungan · Total tercatat: ' + (data.summary.totalVisitsCount || 0);
+          }
+
+          document.getElementById('public-racks-list').innerHTML = data.racks.map(function (r) {
+            return '<div class="py-2.5 flex justify-between gap-2"><span><strong class="font-mono text-blue-700">' +
+              esc(r.code) + '</strong> · ' + esc(r.name) + '</span><span class="text-xs text-slate-500">' + esc(r.location) + '</span></div>';
+          }).join('');
+
+          document.getElementById('public-rules-box').innerHTML =
+            '<p>Durasi Pinjam Standar: <strong>' + data.summary.defaultLoanDays + ' hari</strong> (dapat diatur per buku).</p>' +
+            '<p>Denda Keterlambatan: <strong>' + rupiah(data.summary.finePerDay) + ' / hari / buku</strong>.</p>' +
+            '<p>Identitas Peminjaman: Wajib menggunakan kartu barcode anggota perpustakaan.</p>';
+
+          renderPublicCatalog();
+        });
+      }
+
+      function togglePublicVisitMode() {
+        const mode = document.getElementById('pub-visit-mode').value;
+        document.getElementById('pub-visit-member-group').classList.toggle('hidden', mode !== 'member');
+        document.getElementById('pub-visit-guest-group').classList.toggle('hidden', mode !== 'guest');
+      }
+
+      function openScannerForPublicVisit() {
+        openGasScannerModal(function (code) {
+          document.getElementById('pub-visit-mode').value = 'member';
+          togglePublicVisitMode();
+          document.getElementById('pub-visit-code').value = code.toUpperCase();
+          submitPublicVisitGas();
+        });
+      }
+
+      function submitPublicVisitGas(e) {
+        if (e && e.preventDefault) e.preventDefault();
+        const mode = document.getElementById('pub-visit-mode').value;
+        const feedback = document.getElementById('pub-visit-feedback');
+        feedback.classList.add('hidden');
+        const payload = {
+          purpose: document.getElementById('pub-visit-purpose').value,
+          notes: document.getElementById('pub-visit-notes').value,
+        };
+        if (mode === 'member') {
+          payload.member_code = document.getElementById('pub-visit-code').value.trim().toUpperCase();
+        } else {
+          payload.visitor_name = document.getElementById('pub-visit-name').value.trim();
+          payload.visitor_identifier = document.getElementById('pub-visit-ident').value.trim();
+        }
+        callGas('recordPublicVisit', payload).then(function (res) {
+          feedback.className = 'p-3 rounded-lg text-xs border bg-emerald-50 border-emerald-200 text-emerald-800';
+          feedback.textContent = 'Selamat datang, ' + res.visit.visitor_name + '! Kunjungan otomatis tercatat (' + res.visit.visit_code + ' · ' + res.visit.purpose + ').';
+          feedback.classList.remove('hidden');
+          document.getElementById('pub-visit-code').value = '';
+          document.getElementById('pub-visit-name').value = '';
+          document.getElementById('pub-visit-ident').value = '';
+          document.getElementById('pub-visit-notes').value = '';
+          if (mode === 'member') {
+            setTimeout(function () {
+              const el = document.getElementById('pub-visit-code');
+              if (el) el.focus();
+            }, 40);
+          }
+          loadPublicCatalog();
+        }).catch(function (err) {
+          feedback.className = 'p-3 rounded-lg text-xs border bg-red-50 border-red-200 text-red-700';
+          feedback.textContent = err.message;
+          feedback.classList.remove('hidden');
+        });
+      }
+
+      function renderPublicCatalog() {
+        if (!state.publicData) return;
+        const q = document.getElementById('pub-search').value.trim().toLowerCase();
+        const catId = document.getElementById('pub-cat').value;
+        const rackId = document.getElementById('pub-rack').value;
+
+        const books = state.publicData.books.filter(function (b) {
+          if (q && (b.title + ' ' + b.author + ' ' + b.publisher + ' ' + b.isbn).toLowerCase().indexOf(q) === -1) return false;
+          if (catId && String(b.category_id) !== catId) return false;
+          if (rackId && String(b.rack_id) !== rackId) return false;
+          return true;
+        });
+
+        document.getElementById('public-books-grid').innerHTML = books.map(function (b) {
+          const avail = b.stock_available > 0;
+          return '<div class="bg-white border border-slate-200 rounded-xl p-4 flex flex-col justify-between space-y-3">' +
+            '<div><p class="text-xs text-slate-500">' + esc(b.category_name) + ' · <span class="font-mono">' + esc(b.rack_code) + '</span></p>' +
+            '<h3 class="font-semibold text-slate-900 mt-1">' + esc(b.title) + '</h3>' +
+            '<p class="text-xs text-slate-600 mt-0.5">' + esc(b.author) + ' · ' + esc(b.publisher) + ' (' + esc(b.publish_year) + ')</p>' +
+            '<p class="text-xs font-mono text-slate-400 mt-1">ISBN ' + esc(b.isbn) + '</p></div>' +
+            '<div class="pt-3 border-t border-slate-100 flex justify-between text-xs">' +
+            '<span class="' + (avail ? 'text-emerald-700 font-semibold' : 'text-red-600 font-semibold') + '">' + (avail ? 'Tersedia' : 'Dipinjam') + '</span>' +
+            '<span class="font-mono tabular-nums text-slate-700">Stok ' + b.stock_available + '/' + b.stock_total + '</span></div></div>';
+        }).join('');
+      }
+
+      function openLoginModal() {
+        document.getElementById('login-error').classList.add('hidden');
+        if (state.needsSetup) {
+          document.getElementById('login-title').textContent = 'Aktivasi Super Admin Pertama';
+          document.getElementById('setup-name-group').classList.remove('hidden');
+          const info = document.getElementById('login-info');
+          info.textContent = 'Belum ada Super Admin di Google Sheet. Tetapkan akun Super Admin pertama Anda.';
+          info.classList.remove('hidden');
+        } else {
+          document.getElementById('login-title').textContent = 'Masuk Petugas Perpustakaan';
+          document.getElementById('setup-name-group').classList.add('hidden');
+          document.getElementById('login-info').classList.add('hidden');
+        }
+        document.getElementById('login-modal').classList.remove('hidden');
+      }
+
+      function closeLoginModal() {
+        document.getElementById('login-modal').classList.add('hidden');
+      }
+
+      function submitAuth(e) {
+        e.preventDefault();
+        const errBox = document.getElementById('login-error');
+        errBox.classList.add('hidden');
+        const email = document.getElementById('auth-email').value;
+        const password = document.getElementById('auth-password').value;
+
+        const promise = state.needsSetup
+          ? callGas('claimSuperAdmin', { name: document.getElementById('auth-name').value, email: email, password: password })
+          : callGas('login', email, password);
+
+        promise
+          .then(function (res) {
+            state.token = res.token;
+            state.user = res.user;
+            state.needsSetup = false;
+            closeLoginModal();
+            switchMode('staff');
+          })
+          .catch(function (err) {
+            errBox.textContent = err.message;
+            errBox.classList.remove('hidden');
+          });
+      }
+
+      function handleLogout() {
+        callGas('logout', state.token).finally(function () {
+          state.token = null;
+          state.user = null;
+          switchMode('public');
+        });
+      }
+
+      function switchMode(mode) {
+        if (mode === 'staff' && state.token) {
+          document.getElementById('public-shell').classList.add('hidden');
+          document.getElementById('staff-shell').classList.remove('hidden');
+          renderStaffNav();
+          switchStaffTab('dashboard');
+        } else {
+          document.getElementById('staff-shell').classList.add('hidden');
+          document.getElementById('public-shell').classList.remove('hidden');
+          loadPublicCatalog();
+        }
+      }
+
+      function renderStaffNav() {
+        const isSuper = state.user && state.user.role === 'super_admin';
+        const items = [
+          ['dashboard', 'Dashboard Statistik'],
+          ['visits', 'Kunjungan Perpustakaan'],
+          ['borrowing', 'Peminjaman Buku'],
+          ['returns', 'Pengembalian Buku'],
+          ['fines', 'Daftar Denda'],
+          ['members', 'Data Anggota'],
+          ['books', 'Data Buku'],
+          ['categories_racks', 'Kategori & Rak'],
+        ];
+        if (isSuper) {
+          items.push(['accounts', 'Manajemen Akun']);
+          items.push(['settings', 'Pengaturan Denda']);
+          items.push(['backup', 'Backup & Import']);
+          items.push(['reset', 'Hapus / Reset Data']);
+        }
+        document.getElementById('staff-user-badge').textContent =
+          state.user.name + ' (' + (isSuper ? 'Super Admin' : 'Admin') + ')';
+
+        document.getElementById('staff-nav').innerHTML = items.map(function (it) {
+          const active = state.activeTab === it[0];
+          return '<button onclick="switchStaffTab(\'' + it[0] + '\')" class="w-full px-3 py-2 text-left rounded-lg font-medium ' +
+            (active ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800') + '">' + esc(it[1]) + '</button>';
+        }).join('');
+
+        document.getElementById('mobile-staff-nav').innerHTML = items.map(function (it) {
+          return '<option value="' + it[0] + '"' + (state.activeTab === it[0] ? ' selected' : '') + '>' + esc(it[1]) + '</option>';
+        }).join('');
+      }
+
+      function switchStaffTab(tab) {
+        state.activeTab = tab;
+        renderStaffNav();
+        document.getElementById('staff-breadcrumb').textContent = tab.toUpperCase();
+        const container = document.getElementById('staff-main');
+        container.innerHTML = '<div class="p-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-sm text-slate-500">Memuat data...</div>';
+
+        if (tab === 'dashboard') loadDashboardView(state.selectedYear);
+        else if (tab === 'visits') loadVisitsView();
+        else if (tab === 'borrowing') loadBorrowingView();
+        else if (tab === 'returns') loadReturnsView();
+        else if (tab === 'fines') loadFinesView();
+        else if (tab === 'members') loadMembersView();
+        else if (tab === 'books') loadBooksView();
+        else if (tab === 'categories_racks') loadCategoriesRacksView();
+        else if (tab === 'accounts') loadAccountsView();
+        else if (tab === 'settings') loadSettingsView();
+        else if (tab === 'backup') loadBackupView();
+        else if (tab === 'reset') loadResetDataView();
+      }
+
+      function loadDashboardView(year) {
+        state.selectedYear = year || new Date().getFullYear();
+        callGas('getDashboardData', state.token, state.selectedYear).then(function (d) {
+          state.dashboard = d;
+          const cards = [
+            ['Total Judul Buku', d.cards.totalBookTitles],
+            ['Total Stok Buku', d.cards.totalBookStock],
+            ['Jumlah Rak & Kat', d.cards.rackCount + ' · ' + d.cards.categoryCount],
+            ['Jumlah Anggota', d.cards.memberCount],
+            ['Transaksi Pinjam', d.cards.loanTransactionCount],
+            ['Kunjungan Hari Ini', d.cards.todayVisitsCount || 0],
+          ];
+          const gender = d.memberGenderDistribution || { maleCount: 0, femaleCount: 0, total: 0 };
+          const gTotal = (gender.maleCount || 0) + (gender.femaleCount || 0);
+          const malePct = gTotal > 0 ? Math.round((gender.maleCount / gTotal) * 100) : 0;
+          const femalePct = gTotal > 0 ? 100 - malePct : 0;
+
+          const yearOpts = (d.availableYears || [state.selectedYear]).map(function (y) {
+            return '<option value="' + y + '"' + (y === d.selectedYear ? ' selected' : '') + '>Tahun ' + y + '</option>';
+          }).join('');
+          const monthlyRows = (d.monthlyReport || []).map(function (m) {
+            return '<tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">' +
+              '<td class="py-2 px-3 font-medium">' + esc(m.label) + ' ' + d.selectedYear + '</td>' +
+              '<td class="py-2 px-3 text-right font-mono tabular-nums">' + m.borrowings + '</td>' +
+              '<td class="py-2 px-3 text-right font-mono tabular-nums">' + m.returns + '</td>' +
+              '<td class="py-2 px-3 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400">' + rupiah(m.finePaid) + '</td>' +
+              '<td class="py-2 px-3 text-right font-mono tabular-nums text-red-600 dark:text-red-400">' + rupiah(m.fineUnpaid) + '</td>' +
+              '<td class="py-2 px-3 text-right font-mono font-semibold tabular-nums">' + rupiah(m.fineTotal) + '</td></tr>';
+          }).join('');
+
+          document.getElementById('staff-main').innerHTML =
+            '<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">' +
+            cards.map(function (c) {
+              return '<div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4"><p class="text-xs text-slate-500 dark:text-slate-400">' +
+                esc(c[0]) + '</p><p class="text-2xl font-bold tabular-nums mt-1">' + esc(c[1]) + '</p></div>';
+            }).join('') +
+            '</div>' +
+            '<div class="grid grid-cols-1 lg:grid-cols-12 gap-6">' +
+            '<div class="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5"><h3 class="font-bold text-sm mb-3">Grafik Sirkulasi &amp; Kunjungan Harian (7 Hari)</h3><canvas id="daily-chart" height="120"></canvas></div>' +
+            '<div class="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3"><h3 class="font-bold text-sm">Keuangan Denda</h3><canvas id="fine-chart" height="180"></canvas>' +
+            '<div class="text-xs space-y-1 pt-2 border-t border-slate-200 dark:border-slate-800"><div class="flex justify-between"><span>Lunas</span><strong class="text-emerald-700 dark:text-emerald-400 font-mono">' + rupiah(d.fines.finePaidTotal) + '</strong></div>' +
+            '<div class="flex justify-between"><span>Tunggakan</span><strong class="text-red-600 dark:text-red-400 font-mono">' + rupiah(d.fines.fineUnpaidTotal) + '</strong></div></div></div></div>' +
+            '<div class="grid grid-cols-1 lg:grid-cols-12 gap-6">' +
+            '<div class="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">' +
+            '<div><h3 class="font-bold text-sm">Distribusi Jenis Kelamin Anggota</h3><p class="text-xs text-slate-500 dark:text-slate-400">Perbandingan anggota Laki-laki vs Perempuan.</p></div>' +
+            '<div class="max-w-[210px] mx-auto"><canvas id="gender-pie-chart" height="180"></canvas></div>' +
+            '<div class="text-xs space-y-1.5 pt-2 border-t border-slate-200 dark:border-slate-800">' +
+            '<div class="flex justify-between"><span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-blue-600 inline-block"></span>Laki-laki</span><strong class="font-mono tabular-nums">' + gender.maleCount + ' (' + malePct + '%)</strong></div>' +
+            '<div class="flex justify-between"><span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-pink-600 inline-block"></span>Perempuan</span><strong class="font-mono tabular-nums">' + gender.femaleCount + ' (' + femalePct + '%)</strong></div>' +
+            '<div class="flex justify-between text-slate-500 pt-1 border-t border-slate-200 dark:border-slate-800"><span>Total Anggota</span><strong class="font-mono tabular-nums text-slate-900 dark:text-slate-100">' + gTotal + '</strong></div>' +
+            '</div></div>' +
+            '<div class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between space-y-4">' +
+            '<div><h3 class="font-bold text-sm">Laporan PDF Perpustakaan</h3><p class="text-xs text-slate-500 dark:text-slate-400">Unduh laporan resmi data anggota, koleksi buku, peminjaman, pengembalian, dan kunjungan dalam format PDF.</p></div>' +
+            '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">' +
+            '<div class="p-3.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg space-y-2"><div class="font-bold">Laporan Data Anggota</div><p class="text-slate-500 dark:text-slate-400">Biodata &amp; barcode.</p><button onclick="downloadGasPdfReport(\'members\')" class="w-full py-2 font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg">Unduh PDF</button></div>' +
+            '<div class="p-3.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg space-y-2"><div class="font-bold">Laporan Data Buku</div><p class="text-slate-500 dark:text-slate-400">Katalog, ISBN, &amp; stok.</p><button onclick="downloadGasPdfReport(\'books\')" class="w-full py-2 font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg">Unduh PDF</button></div>' +
+            '<div class="p-3.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg space-y-2"><div class="font-bold">Laporan Peminjaman</div><p class="text-slate-500 dark:text-slate-400">Transaksi &amp; tempo.</p><button onclick="downloadGasPdfReport(\'loans\')" class="w-full py-2 font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg">Unduh PDF</button></div>' +
+            '<div class="p-3.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg space-y-2"><div class="font-bold">Laporan Pengembalian</div><p class="text-slate-500 dark:text-slate-400">Riwayat &amp; denda.</p><button onclick="downloadGasPdfReport(\'returns\')" class="w-full py-2 font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg">Unduh PDF</button></div>' +
+            '<div class="p-3.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg space-y-2 sm:col-span-2"><div class="font-bold">Laporan Kunjungan Perpustakaan</div><p class="text-slate-500 dark:text-slate-400">Log pengunjung anggota &amp; tamu beserta tujuan kunjungan.</p><button onclick="downloadGasPdfReport(\'visits\')" class="w-full py-2 font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg">Unduh PDF</button></div>' +
+            '</div></div></div>' +
+            '<div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4">' +
+            '<div class="flex flex-wrap items-center justify-between gap-3"><h3 class="font-bold text-sm">Laporan Peminjaman & Denda Bulanan (' + d.selectedYear + ')</h3>' +
+            '<select onchange="loadDashboardView(Number(this.value))" class="px-3 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg">' + yearOpts + '</select></div>' +
+            '<div class="overflow-x-auto"><table class="w-full text-left text-xs border-collapse"><thead class="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800">' +
+            '<tr><th class="py-2 px-3">Bulan</th><th class="py-2 px-3 text-right">Peminjaman</th><th class="py-2 px-3 text-right">Pengembalian</th><th class="py-2 px-3 text-right">Denda Lunas</th><th class="py-2 px-3 text-right">Tunggakan</th><th class="py-2 px-3 text-right">Total Denda</th></tr></thead>' +
+            '<tbody class="divide-y divide-slate-200 dark:divide-slate-800">' + monthlyRows + '</tbody></table></div></div>';
+
+          new Chart(document.getElementById('daily-chart'), {
+            type: 'bar',
+            data: {
+              labels: d.dailySeries.map(function (p) { return p.label; }),
+              datasets: [
+                { label: 'Kunjungan', data: d.dailySeries.map(function (p) { return p.visits || 0; }), backgroundColor: '#7c3aed' },
+                { label: 'Peminjaman', data: d.dailySeries.map(function (p) { return p.borrowings; }), backgroundColor: '#1d4ed8' },
+                { label: 'Pengembalian', data: d.dailySeries.map(function (p) { return p.returns; }), backgroundColor: '#059669' },
+                { label: 'Anggota Baru', data: d.dailySeries.map(function (p) { return p.newMembers; }), backgroundColor: '#64748b' },
+                { label: 'Jatuh Tempo', data: d.dailySeries.map(function (p) { return p.overdueDueOnDate; }), backgroundColor: '#dc2626' },
+              ],
+            },
+          });
+
+          new Chart(document.getElementById('fine-chart'), {
+            type: 'doughnut',
+            data: {
+              labels: ['Lunas', 'Di Denda'],
+              datasets: [{ data: [d.fines.finePaidTotal, d.fines.fineUnpaidTotal], backgroundColor: ['#16a34a', '#dc2626'] }],
+            },
+          });
+
+          new Chart(document.getElementById('gender-pie-chart'), {
+            type: 'pie',
+            data: {
+              labels: ['Laki-laki', 'Perempuan'],
+              datasets: [{
+                data: [gender.maleCount || 0, gender.femaleCount || 0],
+                backgroundColor: ['#2563eb', '#db2777'],
+                borderWidth: 1,
+              }],
+            },
+            options: {
+              plugins: {
+                legend: { position: 'bottom' },
+              },
+            },
+          });
+        });
+      }
+
+      function downloadGasPdfReport(reportType) {
+        if (!window.jspdf || !window.jspdf.jsPDF) {
+          return alert('Pustaka PDF sedang dimuat. Silakan coba beberapa detik lagi.');
+        }
+        const jsPDF = window.jspdf.jsPDF;
+        const todayStr = new Date().toISOString().slice(0, 10);
+
+        const buildAndSave = function (title, subtitle, head, body, filename, headerColor) {
+          const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(14);
+          doc.text('PustakaSekolah — Perpustakaan Digital', 14, 15);
+          doc.setFontSize(12);
+          doc.setTextColor(29, 78, 216);
+          doc.text(title, 14, 22);
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(9);
+          doc.setTextColor(71, 85, 105);
+          doc.text(subtitle, 14, 28);
+          doc.text('Dicetak: ' + new Date().toLocaleString('id-ID'), 283, 15, { align: 'right' });
+          doc.autoTable({
+            startY: 33,
+            head: [head],
+            body: body,
+            styles: { fontSize: 8, cellPadding: 2.2 },
+            headStyles: { fillColor: headerColor || [29, 78, 216], textColor: 255 },
+            alternateRowStyles: { fillColor: [248, 250, 252] },
+            margin: { left: 14, right: 14, bottom: 15 },
+          });
+          const totalPages = doc.getNumberOfPages();
+          for (let i = 1; i <= totalPages; i++) {
+            doc.setPage(i);
+            doc.setFontSize(8);
+            doc.setTextColor(100, 116, 139);
+            doc.text('Halaman ' + i + ' dari ' + totalPages, 283, 202, { align: 'right' });
+          }
+          doc.save(filename);
+        };
+
+        if (reportType === 'visits') {
+          callGas('getVisits', state.token, state.visitFilters || { range: 'all' }).then(function (vRes) {
+            const rows = (vRes.visits || []).length
+              ? vRes.visits.map(function (v, idx) {
+                  return [
+                    idx + 1,
+                    v.visit_code,
+                    v.visit_date,
+                    v.visitor_name,
+                    v.visitor_type,
+                    v.visitor_identifier,
+                    v.purpose,
+                    v.check_in_at,
+                    v.notes || '-',
+                  ];
+                })
+              : [['-', '-', '-', 'Belum ada data kunjungan', '-', '-', '-', '-', '-']];
+            buildAndSave(
+              'Laporan Kunjungan Perpustakaan',
+              'Total Tercatat: ' + (vRes.visits || []).length + ' kunjungan',
+              ['No', 'Kode', 'Tanggal', 'Nama Pengunjung', 'Tipe', 'Identitas', 'Tujuan', 'Waktu', 'Catatan'],
+              rows,
+              'laporan-kunjungan-perpustakaan-' + todayStr + '.pdf',
+              [109, 40, 217]
+            );
+          }).catch(function (err) { alert(err.message); });
+        } else if (reportType === 'members' || reportType === 'books') {
+          callGas('getMasterData', state.token).then(function (m) {
+            if (reportType === 'members') {
+              const male = m.members.filter(function (x) { return x.gender === 'Laki-laki'; }).length;
+              const female = m.members.filter(function (x) { return x.gender === 'Perempuan'; }).length;
+              const rows = m.members.length ? m.members.map(function (mem, idx) {
+                return [idx + 1, mem.member_code, mem.name, mem.gender, mem.birth_date, mem.email, mem.phone, mem.address, mem.active_loans_count || 0, rupiah(mem.unpaid_fines_total || 0)];
+              }) : [['-', '-', 'Belum ada anggota', '-', '-', '-', '-', '-', '-', '-']];
+              buildAndSave(
+                'Laporan Data Anggota Perpustakaan',
+                'Total Anggota: ' + m.members.length + ' (Laki-laki: ' + male + ' · Perempuan: ' + female + ')',
+                ['No', 'Barcode', 'Nama Lengkap', 'Jenis Kelamin', 'Tgl Lahir', 'Email', 'Telepon', 'Alamat', 'Pinjam Aktif', 'Denda Aktif'],
+                rows,
+                'laporan-data-anggota-' + todayStr + '.pdf'
+              );
+            } else {
+              const rows = m.books.length ? m.books.map(function (b, idx) {
+                return [idx + 1, b.title, b.author, b.publisher, b.publish_year, b.isbn, b.category_name, b.rack_code, b.stock_total, b.stock_available];
+              }) : [['-', 'Belum ada data buku', '-', '-', '-', '-', '-', '-', '-', '-']];
+              buildAndSave(
+                'Laporan Data Koleksi Buku',
+                'Total Judul Buku: ' + m.books.length,
+                ['No', 'Judul Buku', 'Pengarang', 'Penerbit', 'Tahun', 'ISBN', 'Kategori', 'Rak', 'Stok Total', 'Tersedia'],
+                rows,
+                'laporan-data-buku-' + todayStr + '.pdf'
+              );
+            }
+          }).catch(function (err) { alert(err.message); });
+        } else {
+          callGas('getLoansAndFines', state.token).then(function (res) {
+            if (reportType === 'loans') {
+              const flat = [];
+              res.loans.forEach(function (l) {
+                l.items.forEach(function (it) {
+                  flat.push([flat.length + 1, l.loan_code, l.loan_date, l.member_code, l.member_name, it.book_title, it.duration_days + ' hr', it.due_date, it.status, it.fine_amount > 0 ? rupiah(it.fine_amount) + ' (' + it.fine_status + ')' : '-']);
+                });
+              });
+              buildAndSave(
+                'Laporan Peminjaman Buku',
+                'Total Transaksi: ' + res.loans.length + ' · Total Item Buku: ' + flat.length,
+                ['No', 'Kode Transaksi', 'Tgl Pinjam', 'Kode Anggota', 'Nama Anggota', 'Judul Buku', 'Durasi', 'Jatuh Tempo', 'Status', 'Denda'],
+                flat.length ? flat : [['-', '-', '-', '-', 'Belum ada peminjaman', '-', '-', '-', '-', '-']],
+                'laporan-peminjaman-buku-' + todayStr + '.pdf'
+              );
+            } else {
+              const returned = [];
+              res.loans.forEach(function (l) {
+                l.items.filter(function (it) { return Boolean(it.returned_at); }).forEach(function (it) {
+                  returned.push([returned.length + 1, l.loan_code, l.member_code, l.member_name, it.book_title, l.loan_date, it.due_date, String(it.returned_at).slice(0, 10), rupiah(it.fine_amount || 0), it.fine_status]);
+                });
+              });
+              buildAndSave(
+                'Laporan Pengembalian Buku',
+                'Total Buku Dikembalikan: ' + returned.length,
+                ['No', 'Kode Transaksi', 'Kode Anggota', 'Nama Anggota', 'Judul Buku', 'Tgl Pinjam', 'Jatuh Tempo', 'Tgl Kembali', 'Denda', 'Status Denda'],
+                returned.length ? returned : [['-', '-', '-', 'Belum ada pengembalian', '-', '-', '-', '-', '-', '-']],
+                'laporan-pengembalian-buku-' + todayStr + '.pdf',
+                [5, 150, 105]
+              );
+            }
+          }).catch(function (err) { alert(err.message); });
+        }
+      }
+
+      function loadVisitsView() {
+        Promise.all([
+          callGas('getVisits', state.token, state.visitFilters),
+          state.master ? Promise.resolve(state.master) : callGas('getMasterData', state.token),
+        ]).then(function (results) {
+          state.visitsData = results[0];
+          state.master = results[1];
+          renderVisitsView();
+        }).catch(function (err) { alert(err.message); });
+      }
+
+      function renderVisitsView() {
+        const vData = state.visitsData || { visits: [], summary: {}, purposeBreakdown: [], purposes: [] };
+        const members = (state.master && state.master.members) || [];
+        const topPurpose = (vData.purposeBreakdown && vData.purposeBreakdown[0]) ? vData.purposeBreakdown[0].purpose : '-';
+        const f = state.visitFilters;
+
+        document.getElementById('staff-main').innerHTML =
+          '<div class="flex flex-wrap justify-between items-center gap-3">' +
+          '<div><h2 class="text-lg font-bold">Kunjungan Perpustakaan &amp; Buku Tamu</h2><p class="text-xs text-slate-500">Catat kunjungan membaca, peminjaman, pengembalian, belajar, maupun tamu non-anggota.</p></div>' +
+          '<button onclick="downloadGasPdfReport(\'visits\')" class="px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg">Laporan Kunjungan (PDF)</button></div>' +
+          '<div class="grid grid-cols-1 sm:grid-cols-3 gap-4">' +
+          '<div class="bg-white border border-slate-200 rounded-xl p-4"><p class="text-xs text-slate-500">Kunjungan Hari Ini</p><p class="text-2xl font-bold tabular-nums mt-1">' + (vData.summary.todayVisitsCount || 0) + '</p></div>' +
+          '<div class="bg-white border border-slate-200 rounded-xl p-4"><p class="text-xs text-slate-500">Total Riwayat Kunjungan</p><p class="text-2xl font-bold tabular-nums mt-1">' + (vData.summary.totalVisitsCount || 0) + '</p></div>' +
+          '<div class="bg-white border border-slate-200 rounded-xl p-4"><p class="text-xs text-slate-500">Tujuan Terbanyak</p><p class="text-sm font-bold mt-2 truncate">' + esc(topPurpose) + '</p></div></div>' +
+          '<div class="bg-white border border-slate-200 rounded-xl p-5 space-y-3">' +
+          '<div class="flex flex-wrap items-center justify-between gap-2"><h3 class="text-sm font-bold">Catat Kunjungan Baru</h3>' +
+          '<button type="button" onclick="openScannerForVisit()" class="px-3 py-1.5 text-xs font-medium border border-slate-300 rounded-lg bg-slate-50">Scan Barcode (Alat Scanner)</button></div>' +
+          '<form onsubmit="submitGasVisit(event)" class="grid grid-cols-1 md:grid-cols-12 gap-3 text-sm items-end">' +
+          '<div class="md:col-span-2"><label class="text-xs text-slate-500">Tipe</label><select id="st-visit-type" onchange="toggleStaffVisitMode()" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg"><option value="member">Anggota</option><option value="guest">Tamu</option></select></div>' +
+          '<div id="st-visit-member-wrap" class="md:col-span-4 space-y-2">' +
+          '<div><label class="text-xs font-medium text-blue-700">Scan Cepat Barcode (Otomatis Tercatat)</label><input id="st-visit-barcode" type="text" placeholder="Scan / ketik barcode lalu Enter..." onkeydown="if(event.key===\'Enter\'){event.preventDefault();submitGasVisitBarcode(this.value);}" class="w-full mt-1 px-3 py-2 border border-blue-300 rounded-lg font-mono uppercase" /></div>' +
+          '<div><label class="text-xs text-slate-500">Atau Pilih Anggota</label><select id="st-visit-member" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg"><option value="">-- Pilih Anggota --</option>' +
+          members.map(function (m) { return '<option value="' + m.id + '">' + esc(m.member_code + ' — ' + m.name) + '</option>'; }).join('') +
+          '</select></div></div>' +
+          '<div id="st-visit-guest-wrap" class="hidden md:col-span-4 grid grid-cols-2 gap-2"><div><label class="text-xs text-slate-500">Nama Tamu</label><input id="st-visit-name" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg" placeholder="Nama lengkap" /></div><div><label class="text-xs text-slate-500">Kelas / Instansi</label><input id="st-visit-ident" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg" placeholder="Guru / Kelas" /></div></div>' +
+          '<div class="md:col-span-3"><label class="text-xs text-slate-500">Tujuan Kunjungan</label><select id="st-visit-purpose" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg">' +
+          (vData.purposes || []).map(function (p) { return '<option value="' + esc(p) + '">' + esc(p) + '</option>'; }).join('') +
+          '</select></div>' +
+          '<div class="md:col-span-3"><button type="submit" class="w-full py-2 px-4 text-xs font-semibold text-white bg-blue-700 rounded-lg">Catat Kunjungan</button></div>' +
+          '<div class="md:col-span-12"><input id="st-visit-notes" placeholder="Catatan kegiatan (opsional)" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg" /></div>' +
+          '</form></div>' +
+          '<div class="bg-white border border-slate-200 rounded-xl p-5 space-y-4">' +
+          '<div class="flex flex-wrap items-center justify-between gap-2">' +
+          '<h3 class="text-sm font-bold">Log Kunjungan (' + vData.visits.length + ')</h3>' +
+          '<div class="flex flex-wrap gap-2 text-xs">' +
+          '<input id="vf-q" value="' + esc(f.q) + '" placeholder="Cari nama / kode..." onchange="updateVisitFilter(\'q\', this.value)" class="px-2.5 py-1.5 border border-slate-300 rounded-lg" />' +
+          '<select onchange="updateVisitFilter(\'range\', this.value)" class="px-2.5 py-1.5 border border-slate-300 rounded-lg">' +
+          '<option value="today"' + (f.range === 'today' ? ' selected' : '') + '>Hari Ini</option>' +
+          '<option value="7d"' + (f.range === '7d' ? ' selected' : '') + '>7 Hari</option>' +
+          '<option value="30d"' + (f.range === '30d' ? ' selected' : '') + '>30 Hari</option>' +
+          '<option value="all"' + (f.range === 'all' ? ' selected' : '') + '>Semua</option></select>' +
+          '</div></div>' +
+          '<div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead class="bg-slate-50 border-b border-slate-200"><tr><th class="p-2.5">Kode</th><th class="p-2.5">Pengunjung</th><th class="p-2.5">Tujuan</th><th class="p-2.5">Waktu</th><th class="p-2.5 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-200">' +
+          (vData.visits.length === 0
+            ? '<tr><td colspan="5" class="p-6 text-center text-slate-500">Belum ada kunjungan sesuai filter.</td></tr>'
+            : vData.visits.map(function (v) {
+                return '<tr><td class="p-2.5 font-mono text-blue-700">' + esc(v.visit_code) + '</td>' +
+                  '<td class="p-2.5"><strong>' + esc(v.visitor_name) + '</strong><div class="text-slate-500">' + esc(v.visitor_type + ' · ' + v.visitor_identifier) + '</div></td>' +
+                  '<td class="p-2.5">' + esc(v.purpose) + (v.notes ? '<div class="text-slate-500">' + esc(v.notes) + '</div>' : '') + '</td>' +
+                  '<td class="p-2.5 font-mono">' + esc(v.check_in_at) + '</td>' +
+                  '<td class="p-2.5 text-right whitespace-nowrap">' +
+                  '<button onclick="deleteVisitGas(' + v.id + ')" class="px-2.5 py-1 text-red-600 border border-red-200 rounded">Hapus</button></td></tr>';
+              }).join('')) +
+          '</tbody></table></div></div>';
+      }
+
+      function toggleStaffVisitMode() {
+        const mode = document.getElementById('st-visit-type').value;
+        document.getElementById('st-visit-member-wrap').classList.toggle('hidden', mode !== 'member');
+        document.getElementById('st-visit-guest-wrap').classList.toggle('hidden', mode !== 'guest');
+      }
+
+      function updateVisitFilter(key, val) {
+        state.visitFilters[key] = val;
+        loadVisitsView();
+      }
+
+      function submitGasVisit(e) {
+        e.preventDefault();
+        const mode = document.getElementById('st-visit-type').value;
+        const quickCodeEl = document.getElementById('st-visit-barcode');
+        const quickCode = quickCodeEl ? quickCodeEl.value.trim().toUpperCase() : '';
+        if (mode === 'member' && quickCode) {
+          submitGasVisitBarcode(quickCode);
+          return;
+        }
+        const payload = {
+          purpose: document.getElementById('st-visit-purpose').value,
+          notes: document.getElementById('st-visit-notes').value,
+        };
+        if (mode === 'member') {
+          payload.member_id = Number(document.getElementById('st-visit-member').value) || null;
+        } else {
+          payload.visitor_name = document.getElementById('st-visit-name').value.trim();
+          payload.visitor_identifier = document.getElementById('st-visit-ident').value.trim();
+        }
+        callGas('recordVisit', state.token, payload).then(loadVisitsView).catch(function (err) { alert(err.message); });
+      }
+
+      function submitGasVisitBarcode(rawCode) {
+        const cleaned = String(rawCode || '').trim().toUpperCase();
+        if (!cleaned) return;
+        const purposeEl = document.getElementById('st-visit-purpose');
+        const notesEl = document.getElementById('st-visit-notes');
+        const payload = {
+          member_code: cleaned,
+          purpose: purposeEl ? purposeEl.value : 'Membaca di Tempat',
+          notes: notesEl ? notesEl.value : '',
+        };
+        callGas('recordVisit', state.token, payload)
+          .then(function () {
+            loadVisitsView();
+          })
+          .catch(function (err) { alert(err.message); });
+      }
+
+      function openScannerForVisit() {
+        openGasScannerModal(function (code) {
+          submitGasVisitBarcode(code);
+        });
+      }
+
+      function deleteVisitGas(id) {
+        if (!confirm('Hapus catatan kunjungan ini?')) return;
+        callGas('deleteVisit', state.token, id).then(loadVisitsView).catch(function (err) { alert(err.message); });
+      }
+
+      function loadBorrowingView() {
+        callGas('getMasterData', state.token).then(function (m) {
+          state.master = m;
+          renderBorrowingView();
+        });
+      }
+
+      function renderBorrowingView() {
+        const m = state.master;
+        const selected = m.members.find(function (x) { return x.id === state.selectedMemberId; });
+        const availBooks = m.books.filter(function (b) { return b.stock_available > 0; });
+
+        document.getElementById('staff-main').innerHTML =
+          '<div class="flex flex-wrap justify-between items-center gap-2"><h2 class="text-lg font-bold">Peminjaman Buku</h2>' +
+          '<div class="flex gap-2"><button onclick="downloadGasPdfReport(\'loans\')" class="px-3 py-2 text-xs font-medium border border-slate-300 dark:border-slate-700 rounded-lg">Laporan Peminjaman (PDF)</button>' +
+          '<button onclick="openScannerForBorrow()" class="px-4 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg">Scan Barcode Anggota</button></div></div>' +
+          '<div class="grid grid-cols-1 lg:grid-cols-12 gap-6">' +
+          '<div class="lg:col-span-7 space-y-4">' +
+          '<div class="bg-white border border-slate-200 rounded-xl p-4 space-y-2"><label class="text-xs font-semibold">1. Pilih Anggota</label>' +
+          '<select onchange="state.selectedMemberId=Number(this.value);renderBorrowingView()" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg">' +
+          '<option value="">-- Pilih atau Scan Barcode --</option>' +
+          m.members.map(function (mem) {
+            return '<option value="' + mem.id + '"' + (state.selectedMemberId === mem.id ? ' selected' : '') + '>' + esc(mem.member_code + ' — ' + mem.name) + '</option>';
+          }).join('') + '</select>' +
+          (selected ? '<p class="text-xs text-blue-700 font-medium">Terpilih: ' + esc(selected.name + ' (' + selected.member_code + ')') + '</p>' : '') + '</div>' +
+          '<div class="bg-white border border-slate-200 rounded-xl p-4 space-y-2"><h3 class="text-xs font-semibold">2. Tambah Buku Tersedia</h3>' +
+          '<div class="divide-y divide-slate-200 max-h-72 overflow-y-auto">' +
+          availBooks.map(function (b) {
+            return '<div class="py-2 flex justify-between items-center text-sm"><div><strong>' + esc(b.title) + '</strong><p class="text-xs text-slate-500">Rak ' + esc(b.rack_code) + ' · Stok ' + b.stock_available + '</p></div>' +
+              '<button onclick="addCartBook(' + b.id + ')" class="px-3 py-1 text-xs bg-slate-900 text-white rounded-lg">Tambah</button></div>';
+          }).join('') + '</div></div></div>' +
+          '<div class="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-4 space-y-3 h-fit">' +
+          '<h3 class="text-xs font-semibold">3. Keranjang Pinjaman (' + state.cart.length + ' buku)</h3>' +
+          state.cart.map(function (c, idx) {
+            return '<div class="p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs flex justify-between items-center gap-2">' +
+              '<span class="font-medium">' + esc(c.title) + '</span>' +
+              '<div class="flex items-center gap-1.5"><input type="number" min="1" max="90" value="' + c.duration_days + '" onchange="state.cart[' + idx + '].duration_days=Number(this.value)" class="w-14 px-2 py-1 border border-slate-300 rounded text-center font-mono" /> hari ' +
+              '<button onclick="state.cart.splice(' + idx + ',1);renderBorrowingView()" class="text-red-600 px-1">Hapus</button></div></div>';
+          }).join('') +
+          '<input id="borrow-notes" type="text" placeholder="Catatan transaksi (opsional)" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg" />' +
+          '<button onclick="submitGasLoan()" class="w-full py-2.5 text-xs font-semibold text-white bg-blue-700 rounded-lg">Simpan Transaksi Peminjaman</button></div></div>';
+      }
+
+      function addCartBook(bookId) {
+        if (state.cart.some(function (c) { return c.book_id === bookId; })) return;
+        const b = state.master.books.find(function (x) { return x.id === bookId; });
+        if (!b) return;
+        state.cart.push({ book_id: b.id, title: b.title, duration_days: state.master.settings.default_loan_days || 7 });
+        renderBorrowingView();
+      }
+
+      function submitGasLoan() {
+        if (!state.selectedMemberId || state.cart.length === 0) return alert('Pilih anggota dan minimal satu buku.');
+        const notes = document.getElementById('borrow-notes').value;
+        callGas('createLoan', state.token, { member_id: state.selectedMemberId, notes: notes, items: state.cart })
+          .then(function (res) {
+            alert('Transaksi ' + res.loan_code + ' berhasil dicatat.');
+            state.cart = [];
+            state.selectedMemberId = null;
+            loadBorrowingView();
+          })
+          .catch(function (err) { alert(err.message); });
+      }
+
+      function loadReturnsView() {
+        callGas('getLoansAndFines', state.token).then(function (res) {
+          state.loansData = res;
+          const activeLoans = res.loans.filter(function (l) {
+            return l.items.some(function (i) { return !i.returned_at; });
+          });
+          document.getElementById('staff-main').innerHTML =
+            '<div class="flex flex-wrap justify-between items-center gap-2"><h2 class="text-lg font-bold">Pengembalian Buku Aktif</h2>' +
+            '<button onclick="downloadGasPdfReport(\'returns\')" class="px-3 py-1.5 text-xs font-medium border border-slate-300 dark:border-slate-700 rounded-lg">Laporan Pengembalian (PDF)</button></div>' +
+            (activeLoans.length === 0
+              ? '<div class="p-6 bg-white border border-slate-200 rounded-xl text-sm text-slate-500">Tidak ada peminjaman aktif.</div>'
+              : activeLoans.map(function (l) {
+                  return '<div class="bg-white border border-slate-200 rounded-xl p-4 space-y-2">' +
+                    '<div class="flex justify-between items-center border-b border-slate-200 pb-2"><div><strong class="font-mono">' + esc(l.loan_code) + '</strong> · ' + esc(l.member_name) + ' (' + esc(l.member_code) + ')</div>' +
+                    '<button onclick="returnItemGas(' + l.id + ', null)" class="px-3 py-1 text-xs font-semibold text-white bg-slate-900 rounded-lg">Kembalikan Semua</button></div>' +
+                    l.items.map(function (it) {
+                      return '<div class="flex justify-between items-center text-xs py-1"><span>' + esc(it.book_title) + ' · Tempo: ' + esc(it.due_date) + ' · <strong>' + esc(it.status) + '</strong></span>' +
+                        (!it.returned_at ? '<button onclick="returnItemGas(' + l.id + ',' + it.id + ')" class="px-3 py-1 text-white bg-blue-700 rounded-lg">Konfirmasi Kembali</button>' : '<span class="text-slate-400">Dikembalikan</span>') + '</div>';
+                    }).join('') + '</div>';
+                }).join(''));
+        });
+      }
+
+      function returnItemGas(loanId, itemId) {
+        callGas('returnLoanItems', state.token, loanId, itemId).then(function () {
+          loadReturnsView();
+        });
+      }
+
+      function loadFinesView() {
+        callGas('getLoansAndFines', state.token).then(function (res) {
+          const logsRows = (res.emailLogs || []).slice(0, 10).map(function (lg) {
+            return '<tr><td class="p-2.5 font-mono">' + esc(lg.sent_at) + '</td>' +
+              '<td class="p-2.5">' + esc(lg.recipient_name + ' (' + lg.recipient_email + ')') + '</td>' +
+              '<td class="p-2.5">' + esc(lg.trigger_type + ' · ' + lg.category) + '</td>' +
+              '<td class="p-2.5 font-semibold ' + (lg.status === 'Terkirim' ? 'text-emerald-700' : 'text-red-600') + '">' + esc(lg.status) + '</td></tr>';
+          }).join('');
+
+          document.getElementById('staff-main').innerHTML =
+            '<div class="flex flex-wrap justify-between items-center gap-3">' +
+            '<div><h2 class="text-lg font-bold">Daftar & Status Denda</h2><p class="text-xs text-slate-500">Pengiriman email pengingat menggunakan MailApp Google Apps Script.</p></div>' +
+            '<button onclick="runAutoEmailGas()" class="px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg">Jalankan Pengingat Otomatis</button></div>' +
+            '<div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto"><table class="w-full text-left text-sm"><thead class="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-800 text-xs"><tr><th class="p-3">Anggota</th><th class="p-3">Buku</th><th class="p-3">Telat</th><th class="p-3">Nominal</th><th class="p-3">Status</th><th class="p-3 text-right">Aksi</th></tr></thead><tbody class="divide-y divide-slate-200 dark:divide-slate-800">' +
+            res.fines.map(function (f) {
+              const canRemind = f.fine_status !== 'Lunas';
+              const remindBtn = canRemind
+                ? '<button onclick="sendManualReminderGas(' + f.id + ')" class="px-2.5 py-1 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg mr-1.5">Kirim Pengingat</button>'
+                : '';
+              const payBtn = f.fine_status === 'Di Denda' && f.fine_amount > 0
+                ? '<button onclick="payFineGas(' + f.id + ')" class="px-3 py-1 text-xs font-semibold text-white bg-emerald-700 rounded-lg">Tandai Lunas</button>'
+                : (f.fine_status === 'Lunas' ? '<span class="text-xs text-slate-400">Selesai</span>' : '');
+              return '<tr><td class="p-3">' + esc(f.member_name) + '<div class="text-xs font-mono text-slate-500">' + esc(f.member_code + ' · ' + f.member_email) + '</div></td>' +
+                '<td class="p-3">' + esc(f.book_title) + '</td><td class="p-3 font-mono">' + f.days_late + ' hari</td>' +
+                '<td class="p-3 font-mono font-semibold">' + rupiah(f.fine_amount) + '</td>' +
+                '<td class="p-3 text-xs font-semibold ' + (f.fine_status === 'Lunas' ? 'text-emerald-700' : 'text-red-600') + '">' + esc(f.fine_status === 'Tidak Ada' ? f.loan_status : f.fine_status) + '</td>' +
+                '<td class="p-3 text-right whitespace-nowrap">' + remindBtn + payBtn + '</td></tr>';
+            }).join('') + '</tbody></table></div>' +
+            '<div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto"><div class="p-3 border-b border-slate-200 dark:border-slate-800 text-xs font-bold">Riwayat Notifikasi Email</div>' +
+            (logsRows ? '<table class="w-full text-left text-xs"><thead class="bg-slate-50 dark:bg-slate-800 border-b"><tr><th class="p-2.5">Waktu</th><th class="p-2.5">Penerima</th><th class="p-2.5">Jenis</th><th class="p-2.5">Status</th></tr></thead><tbody class="divide-y">' + logsRows + '</tbody></table>' : '<p class="p-4 text-xs text-slate-500">Belum ada email dikirim.</p>') + '</div>';
+        });
+      }
+
+      function payFineGas(id) {
+        callGas('payFine', state.token, id).then(loadFinesView);
+      }
+
+      function sendManualReminderGas(itemId) {
+        const customNote = prompt('Tambahkan catatan pesan pengingat khusus (atau biarkan kosong untuk template standar):', '');
+        if (customNote === null) return;
+        callGas('sendManualFineReminder', state.token, itemId, '', customNote).then(function (res) {
+          alert(res.status === 'Terkirim' ? 'Email pengingat terkirim ke ' + res.recipient_email : 'Gagal mengirim email: ' + res.error_message);
+          loadFinesView();
+        }).catch(function (err) { alert(err.message); });
+      }
+
+      function runAutoEmailGas() {
+        callGas('runAutomaticOverdueEmails', state.token, true).then(function (res) {
+          alert('Pemeriksaan ' + res.checkedMembers + ' anggota selesai: ' + res.sentCount + ' email terkirim, ' + res.failedCount + ' gagal.');
+          loadFinesView();
+        }).catch(function (err) { alert(err.message); });
+      }
+
+      function loadMembersView() {
+        callGas('getMasterData', state.token).then(function (m) {
+          state.master = m;
+          document.getElementById('staff-main').innerHTML =
+            '<div class="flex flex-wrap justify-between items-center gap-2"><h2 class="text-lg font-bold">Data Anggota & Barcode</h2>' +
+            '<button onclick="downloadGasPdfReport(\'members\')" class="px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg">Export PDF Anggota</button></div>' +
+            '<form onsubmit="saveMemberGas(event)" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">' +
+            '<input id="mem-code" placeholder="Kode Barcode Manual (kosong = otomatis)" class="px-3 py-2 border border-slate-300 rounded-lg font-mono uppercase" />' +
+            '<input id="mem-name" required placeholder="Nama Lengkap" class="px-3 py-2 border border-slate-300 rounded-lg" />' +
+            '<input id="mem-email" type="email" required placeholder="Email" class="px-3 py-2 border border-slate-300 rounded-lg" />' +
+            '<input id="mem-phone" required placeholder="Nomor Telepon" class="px-3 py-2 border border-slate-300 rounded-lg" />' +
+            '<input id="mem-birth" type="date" required value="2009-01-01" class="px-3 py-2 border border-slate-300 rounded-lg" />' +
+            '<select id="mem-gender" class="px-3 py-2 border border-slate-300 rounded-lg"><option>Laki-laki</option><option>Perempuan</option></select>' +
+            '<input id="mem-address" required placeholder="Alamat" class="sm:col-span-3 px-3 py-2 border border-slate-300 rounded-lg" />' +
+            '<button type="submit" class="sm:col-span-3 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg">Tambah Anggota Baru</button></form>' +
+            '<div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto"><table class="w-full text-left text-sm"><thead class="bg-slate-50 dark:bg-slate-800 border-b text-xs"><tr><th class="p-3">Barcode</th><th class="p-3">Nama</th><th class="p-3">Kontak</th><th class="p-3 text-right">Aksi</th></tr></thead><tbody class="divide-y">' +
+            m.members.map(function (mem) {
+              return '<tr><td class="p-3 font-mono text-xs text-blue-700">' + esc(mem.member_code) + '</td><td class="p-3 font-semibold">' + esc(mem.name) + '</td>' +
+                '<td class="p-3 text-xs text-slate-600">' + esc(mem.email + ' · ' + mem.phone) + '</td>' +
+                '<td class="p-3 text-right"><button onclick="openMemberBarcode(' + mem.id + ')" class="px-3 py-1 text-xs font-medium bg-blue-50 text-blue-700 rounded-lg">Lihat Barcode</button></td></tr>';
+            }).join('') + '</tbody></table></div>';
+        });
+      }
+
+      function saveMemberGas(e) {
+        e.preventDefault();
+        callGas('saveMember', state.token, {
+          member_code: document.getElementById('mem-code').value.trim().toUpperCase(),
+          name: document.getElementById('mem-name').value,
+          email: document.getElementById('mem-email').value,
+          phone: document.getElementById('mem-phone').value,
+          birth_date: document.getElementById('mem-birth').value,
+          gender: document.getElementById('mem-gender').value,
+          address: document.getElementById('mem-address').value,
+        }).then(loadMembersView).catch(function (err) { alert(err.message); });
+      }
+
+      function openMemberBarcode(id) {
+        const mem = state.master.members.find(function (x) { return x.id === id; });
+        if (!mem) return;
+        state.currentBarcodeMember = mem;
+        document.getElementById('barcode-member-meta').innerHTML =
+          '<p class="font-bold text-base">' + esc(mem.name) + '</p><p class="text-xs font-mono text-slate-600">' + esc(mem.member_code) + ' · ' + esc(mem.email) + '</p>';
+        JsBarcode('#member-barcode-svg', mem.member_code, { format: 'CODE128', width: 2, height: 60, displayValue: true });
+        document.getElementById('barcode-card-modal').classList.remove('hidden');
+      }
+
+      function downloadMemberBarcodePng() {
+        const svg = document.getElementById('member-barcode-svg');
+        const svgData = new XMLSerializer().serializeToString(svg);
+        const img = new Image();
+        img.onload = function () {
+          const canvas = document.createElement('canvas');
+          canvas.width = img.width + 32;
+          canvas.height = img.height + 32;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 16, 16);
+          const a = document.createElement('a');
+          a.href = canvas.toDataURL('image/png');
+          a.download = 'barcode-' + state.currentBarcodeMember.member_code + '.png';
+          a.click();
+        };
+        img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgData)));
+      }
+
+      function loadBooksView() {
+        callGas('getMasterData', state.token).then(function (m) {
+          state.master = m;
+          document.getElementById('staff-main').innerHTML =
+            '<div class="flex flex-wrap justify-between items-center gap-2"><h2 class="text-lg font-bold">Manajemen Buku</h2>' +
+            '<button onclick="downloadGasPdfReport(\'books\')" class="px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg">Export PDF Buku</button></div>' +
+            '<form onsubmit="saveBookGas(event)" class="bg-white border border-slate-200 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">' +
+            '<input id="bk-title" required placeholder="Judul Buku" class="px-3 py-2 border border-slate-300 rounded-lg" />' +
+            '<input id="bk-author" required placeholder="Pengarang" class="px-3 py-2 border border-slate-300 rounded-lg" />' +
+            '<input id="bk-pub" required placeholder="Penerbit" class="px-3 py-2 border border-slate-300 rounded-lg" />' +
+            '<input id="bk-isbn" required placeholder="ISBN" class="px-3 py-2 border border-slate-300 rounded-lg" />' +
+            '<input id="bk-year" type="number" required value="2025" class="px-3 py-2 border border-slate-300 rounded-lg" />' +
+            '<input id="bk-stock" type="number" required value="5" placeholder="Stok" class="px-3 py-2 border border-slate-300 rounded-lg" />' +
+            '<select id="bk-cat" class="px-3 py-2 border border-slate-300 rounded-lg">' + m.categories.map(function (c) { return '<option value="' + c.id + '">' + esc(c.name) + '</option>'; }).join('') + '</select>' +
+            '<select id="bk-rack" class="px-3 py-2 border border-slate-300 rounded-lg">' + m.racks.map(function (r) { return '<option value="' + r.id + '">' + esc(r.code + ' — ' + r.name) + '</option>'; }).join('') + '</select>' +
+            '<button type="submit" class="py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg">Tambah Buku</button></form>' +
+            '<div class="bg-white border border-slate-200 rounded-xl overflow-x-auto"><table class="w-full text-left text-sm"><thead class="bg-slate-50 border-b text-xs"><tr><th class="p-3">Judul</th><th class="p-3">Kategori & Rak</th><th class="p-3 text-right">Stok</th></tr></thead><tbody class="divide-y">' +
+            m.books.map(function (b) {
+              return '<tr><td class="p-3 font-semibold">' + esc(b.title) + '<div class="text-xs font-normal text-slate-500">' + esc(b.author + ' · ' + b.isbn) + '</div></td>' +
+                '<td class="p-3 text-xs">' + esc(b.category_name + ' · ' + b.rack_code) + '</td>' +
+                '<td class="p-3 text-right font-mono">' + b.stock_available + '/' + b.stock_total + '</td></tr>';
+            }).join('') + '</tbody></table></div>';
+        });
+      }
+
+      function saveBookGas(e) {
+        e.preventDefault();
+        callGas('saveBook', state.token, {
+          title: document.getElementById('bk-title').value,
+          author: document.getElementById('bk-author').value,
+          publisher: document.getElementById('bk-pub').value,
+          isbn: document.getElementById('bk-isbn').value,
+          publish_year: Number(document.getElementById('bk-year').value),
+          stock_total: Number(document.getElementById('bk-stock').value),
+          category_id: Number(document.getElementById('bk-cat').value),
+          rack_id: Number(document.getElementById('bk-rack').value),
+        }).then(loadBooksView).catch(function (err) { alert(err.message); });
+      }
+
+      function loadCategoriesRacksView() {
+        callGas('getMasterData', state.token).then(function (m) {
+          document.getElementById('staff-main').innerHTML =
+            '<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">' +
+            '<div class="bg-white border border-slate-200 rounded-xl p-5 space-y-3"><h3 class="font-bold">Kategori Buku</h3>' +
+            '<form onsubmit="saveCatGas(event)" class="flex gap-2"><input id="cat-name" required placeholder="Nama kategori" class="flex-1 px-3 py-2 text-sm border rounded-lg" /><button class="px-4 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg">Tambah</button></form>' +
+            '<div class="divide-y text-sm">' + m.categories.map(function (c) { return '<div class="py-2 flex justify-between"><span>' + esc(c.name) + '</span></div>'; }).join('') + '</div></div>' +
+            '<div class="bg-white border border-slate-200 rounded-xl p-5 space-y-3"><h3 class="font-bold">Rak Buku</h3>' +
+            '<form onsubmit="saveRackGas(event)" class="flex gap-2"><input id="rk-code" required placeholder="Kode" class="w-24 px-3 py-2 text-sm border rounded-lg" /><input id="rk-name" required placeholder="Nama rak" class="flex-1 px-3 py-2 text-sm border rounded-lg" /><button class="px-4 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg">Tambah</button></form>' +
+            '<div class="divide-y text-sm">' + m.racks.map(function (r) { return '<div class="py-2"><strong>' + esc(r.code) + '</strong> · ' + esc(r.name) + '</div>'; }).join('') + '</div></div></div>';
+        });
+      }
+
+      function saveCatGas(e) {
+        e.preventDefault();
+        callGas('saveCategory', state.token, { name: document.getElementById('cat-name').value }).then(loadCategoriesRacksView);
+      }
+
+      function saveRackGas(e) {
+        e.preventDefault();
+        callGas('saveRack', state.token, { code: document.getElementById('rk-code').value, name: document.getElementById('rk-name').value }).then(loadCategoriesRacksView);
+      }
+
+      function loadAccountsView() {
+        callGas('getAccounts', state.token).then(function (res) {
+          document.getElementById('staff-main').innerHTML =
+            '<h2 class="text-lg font-bold">Manajemen Akun Petugas (Super Admin)</h2>' +
+            '<form onsubmit="saveAccountGas(event)" class="bg-white border border-slate-200 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-4 gap-3 text-sm">' +
+            '<input id="acc-name" required placeholder="Nama Petugas" class="px-3 py-2 border rounded-lg" />' +
+            '<input id="acc-email" type="email" required placeholder="Email" class="px-3 py-2 border rounded-lg" />' +
+            '<input id="acc-pass" type="password" required minlength="6" placeholder="Kata sandi" class="px-3 py-2 border rounded-lg" />' +
+            '<button class="py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg">Buat Akun Admin</button></form>' +
+            '<div class="bg-white border border-slate-200 rounded-xl overflow-x-auto"><table class="w-full text-left text-sm"><thead class="bg-slate-50 border-b text-xs"><tr><th class="p-3">Nama</th><th class="p-3">Email</th><th class="p-3">Role</th><th class="p-3">Status</th></tr></thead><tbody class="divide-y">' +
+            res.accounts.map(function (a) {
+              return '<tr><td class="p-3 font-semibold">' + esc(a.name) + '</td><td class="p-3">' + esc(a.email) + '</td><td class="p-3">' + esc(a.role) + '</td><td class="p-3">' + (a.is_active ? 'Aktif' : 'Nonaktif') + '</td></tr>';
+            }).join('') + '</tbody></table></div>';
+        });
+      }
+
+      function saveAccountGas(e) {
+        e.preventDefault();
+        callGas('createAccount', state.token, {
+          name: document.getElementById('acc-name').value,
+          email: document.getElementById('acc-email').value,
+          password: document.getElementById('acc-pass').value,
+          role: 'admin',
+        }).then(loadAccountsView).catch(function (err) { alert(err.message); });
+      }
+
+      function loadSettingsView() {
+        callGas('getMasterData', state.token).then(function (m) {
+          document.getElementById('staff-main').innerHTML =
+            '<h2 class="text-lg font-bold">Pengaturan Denda &amp; Notifikasi (Super Admin)</h2>' +
+            '<form onsubmit="saveSettingsGas(event)" class="max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-4 text-sm">' +
+            '<div><label class="text-xs font-medium">Tarif Denda per Hari (Rp)</label><input id="set-fine" type="number" value="' + m.settings.fine_per_day + '" class="w-full mt-1 px-3 py-2 border rounded-lg font-mono" /></div>' +
+            '<div><label class="text-xs font-medium">Durasi Pinjam Standar (Hari)</label><input id="set-days" type="number" value="' + m.settings.default_loan_days + '" class="w-full mt-1 px-3 py-2 border rounded-lg font-mono" /></div>' +
+            '<label class="flex items-center gap-2 text-xs"><input id="set-auto-email" type="checkbox" ' + (m.settings.auto_email_enabled ? 'checked' : '') + ' /> Aktifkan notifikasi email otomatis jatuh tempo &amp; denda</label>' +
+            '<div><label class="text-xs font-medium">Jeda Pengingat Otomatis per Anggota (Jam)</label><input id="set-email-hours" type="number" min="1" max="720" value="' + (m.settings.email_reminder_interval_hours || 24) + '" class="w-full mt-1 px-3 py-2 border rounded-lg font-mono" /></div>' +
+            '<button class="px-4 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg">Simpan Pengaturan</button></form>';
+        });
+      }
+
+      function saveSettingsGas(e) {
+        e.preventDefault();
+        callGas('saveSettings', state.token, {
+          fine_per_day: Number(document.getElementById('set-fine').value),
+          default_loan_days: Number(document.getElementById('set-days').value),
+          auto_email_enabled: document.getElementById('set-auto-email').checked,
+          email_reminder_interval_hours: Number(document.getElementById('set-email-hours').value),
+        }).then(function () { alert('Pengaturan denda & notifikasi disimpan.'); });
+      }
+
+      function loadBackupView() {
+        document.getElementById('staff-main').innerHTML =
+          '<h2 class="text-lg font-bold">Backup & Import Semua Data (Super Admin)</h2>' +
+          '<div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">' +
+          '<div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">' +
+          '<h3 class="font-semibold">Export Backup JSON</h3><p class="text-xs text-slate-500 dark:text-slate-400">Unduh salinan lengkap seluruh sheet operasional (kategori, rak, buku, anggota, peminjaman, denda).</p>' +
+          '<button onclick="downloadBackupGas()" class="px-4 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg">Unduh Backup (.JSON)</button></div>' +
+          '<div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-3">' +
+          '<h3 class="font-semibold">Restore / Import Data (.JSON)</h3><p class="text-xs text-slate-500 dark:text-slate-400">Pulihkan seluruh data dari file backup JSON PustakaSekolah.</p>' +
+          '<input id="gas-restore-file" type="file" accept=".json" class="text-xs block" />' +
+          '<button onclick="restoreBackupGas()" class="px-4 py-2 text-xs font-semibold text-white bg-amber-600 rounded-lg">Import & Pulihkan</button></div></div>';
+      }
+
+      function downloadBackupGas() {
+        callGas('exportBackupJson', state.token).then(function (data) {
+          const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = 'backup-pustaka-' + new Date().toISOString().slice(0, 10) + '.json';
+          a.click();
+        }).catch(function (err) { alert(err.message); });
+      }
+
+      function restoreBackupGas() {
+        const input = document.getElementById('gas-restore-file');
+        if (!input || !input.files || !input.files[0]) return alert('Pilih file backup JSON terlebih dahulu.');
+        const reader = new FileReader();
+        reader.onload = function () {
+          try {
+            const parsed = JSON.parse(reader.result);
+            callGas('restoreBackupJson', state.token, parsed).then(function (res) {
+              alert('Restore berhasil: ' + res.restored.books + ' buku, ' + res.restored.members + ' anggota.');
+            }).catch(function (err) { alert(err.message); });
+          } catch (e) {
+            alert('File JSON tidak valid.');
+          }
+        };
+        reader.readAsText(input.files[0]);
+      }
+
+      function loadResetDataView() {
+        callGas('getDataSummary', state.token).then(function (res) {
+          const s = res.summary || {};
+          const stats = [
+            ['Buku', s.books || 0],
+            ['Kategori', s.categories || 0],
+            ['Rak', s.racks || 0],
+            ['Anggota', s.members || 0],
+            ['Pinjaman', s.loans || 0],
+            ['Kunjungan', s.library_visits || 0],
+            ['Log Email', s.email_logs || 0],
+            ['Akun Admin', s.admin_accounts || 0],
+          ];
+          document.getElementById('staff-main').innerHTML =
+            '<div class="flex flex-wrap justify-between items-center gap-3">' +
+            '<div><h2 class="text-lg font-bold">Hapus / Reset Semua Data (Super Admin)</h2>' +
+            '<p class="text-xs text-slate-500">Kosongkan seluruh sheet operasional atau reset ke data contoh awal.</p></div>' +
+            '<button onclick="downloadBackupGas()" class="px-3.5 py-2 text-xs font-semibold border border-slate-300 rounded-lg bg-white">Unduh Backup JSON Dulu</button></div>' +
+            '<div class="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900"><strong>Peringatan:</strong> Tindakan ini menghapus permanen seluruh koleksi buku, kategori, rak, anggota, peminjaman, denda, dan log kunjungan. Akun Super Admin Anda tetap aktif.</div>' +
+            '<div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">' +
+            stats.map(function (st) {
+              return '<div class="bg-white border border-slate-200 rounded-lg p-3 text-center"><p class="text-lg font-bold tabular-nums">' + st[1] + '</p><p class="text-xs text-slate-500">' + esc(st[0]) + '</p></div>';
+            }).join('') +
+            '</div>' +
+            '<form onsubmit="submitResetDataGas(event)" class="bg-white border border-slate-200 rounded-xl p-5 space-y-4 text-sm">' +
+            '<div class="space-y-1"><label class="text-xs font-semibold">Mode Reset</label>' +
+            '<select id="gas-reset-mode" class="w-full px-3 py-2 border border-slate-300 rounded-lg">' +
+            '<option value="empty">Kosongkan Semua Data (Mulai dari Nol / 0 data)</option>' +
+            '<option value="demo">Reset ke Data Contoh Awal (Demo)</option></select></div>' +
+            '<div class="space-y-2 text-xs">' +
+            '<label class="flex items-center gap-2"><input id="gas-reset-admins" type="checkbox" /> Hapus juga semua akun Admin petugas (Super Admin tetap aktif)</label>' +
+            '<label class="flex items-center gap-2"><input id="gas-reset-settings" type="checkbox" /> Kembalikan pengaturan tarif denda &amp; durasi pinjam ke bawaan awal</label>' +
+            '</div>' +
+            '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+            '<div><label class="text-xs font-medium">Ketik persis: <strong class="font-mono text-red-700">HAPUS SEMUA DATA</strong></label>' +
+            '<input id="gas-reset-confirm" required placeholder="HAPUS SEMUA DATA" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg font-mono uppercase" /></div>' +
+            '<div><label class="text-xs font-medium">Kata Sandi Super Admin</label>' +
+            '<input id="gas-reset-pass" type="password" required placeholder="Kata sandi saat ini" class="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg" /></div>' +
+            '</div>' +
+            '<button type="submit" class="px-5 py-2.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg">Hapus / Reset Semua Data</button></form>';
+        }).catch(function (err) { alert(err.message); });
+      }
+
+      function submitResetDataGas(e) {
+        e.preventDefault();
+        const payload = {
+          mode: document.getElementById('gas-reset-mode').value,
+          includeAdminAccounts: document.getElementById('gas-reset-admins').checked,
+          resetSettings: document.getElementById('gas-reset-settings').checked,
+          confirmationText: document.getElementById('gas-reset-confirm').value.trim(),
+          password: document.getElementById('gas-reset-pass').value,
+        };
+        callGas('resetAllData', state.token, payload)
+          .then(function (res) {
+            alert(res.mode === 'demo' ? 'Data berhasil direset ke data contoh awal.' : 'Seluruh data operasional berhasil dihapus dan dikosongkan.');
+            state.master = null;
+            loadResetDataView();
+          })
+          .catch(function (err) { alert(err.message); });
+      }
+
+      function focusGasScannerInput() {
+        const input = document.getElementById('manual-barcode-input');
+        if (input) input.focus();
+      }
+
+      function openGasScannerModal(callback) {
+        state.scannerCallback = callback;
+        const modal = document.getElementById('scanner-modal');
+        const input = document.getElementById('manual-barcode-input');
+        if (input) input.value = '';
+        modal.classList.remove('hidden');
+        setTimeout(focusGasScannerInput, 40);
+      }
+
+      function openScannerForBorrow() {
+        openGasScannerModal(function (code) {
+          const found = state.master.members.find(function (m) { return m.member_code.toUpperCase() === code.toUpperCase(); });
+          if (found) {
+            state.selectedMemberId = found.id;
+            renderBorrowingView();
+          } else {
+            alert('Barcode ' + code + ' tidak ditemukan.');
+          }
+        });
+      }
+
+      function applyManualBarcode(e) {
+        if (e && e.preventDefault) e.preventDefault();
+        const input = document.getElementById('manual-barcode-input');
+        const val = input ? input.value.trim() : '';
+        if (!val) return;
+        closeScannerModal();
+        if (state.scannerCallback) state.scannerCallback(val);
+      }
+
+      function closeScannerModal() {
+        document.getElementById('scanner-modal').classList.add('hidden');
+      }
+
+      window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+  </body>
+</html>

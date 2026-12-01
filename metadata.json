@@ -1,0 +1,6 @@
+{
+  "name": "PustakaSekolah — Sistem Manajemen Perpustakaan Digital",
+  "description": "Aplikasi web manajemen perpustakaan sekolah dengan katalog publik, kontrol akses Admin & Super Admin, barcode anggota, peminjaman multi-buku, pengembalian, denda otomatis, dan dashboard statistik.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
