@@ -27,14 +27,9 @@ app.use(async (_req: Request, res: Response, next: NextFunction) => {
     await ensureAppReady();
     next();
   } catch (err) {
-    const rawMsg = err instanceof Error ? err.message : 'Gagal menghubungkan ke database.';
-    if (rawMsg.startsWith('DB_NOT_CONFIGURED:')) {
-      res.status(503).json({ error: rawMsg.replace('DB_NOT_CONFIGURED:', '') });
-      return;
-    }
-    console.error('Database initialization error on Vercel:', err);
+    console.error('Database initialization error:', err);
     res.status(500).json({
-      error: 'Koneksi database Supabase gagal. Periksa kembali POSTGRES_URL / DATABASE_URL di Vercel Environment Variables.',
+      error: 'Gagal menginisialisasi database bawaan aplikasi.',
     });
   }
 });

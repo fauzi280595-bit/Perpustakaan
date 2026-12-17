@@ -390,6 +390,135 @@ export interface DatabaseDataSummary {
   admin_accounts: number;
 }
 
+export interface AppsScriptStatusResponse {
+  ok: boolean;
+  status: {
+    connected: boolean;
+    appsScriptUrl: string | null;
+    envAppsScriptUrlSet: boolean;
+    hasToken: boolean;
+    spreadsheetId: string | null;
+    spreadsheetTitle: string | null;
+    lastSyncedAt: string | null;
+    lastError: string | null;
+  };
+}
+
+export interface DatabaseFormAccessStatus {
+  ok: boolean;
+  needsSetup: boolean;
+  envConfigured: boolean;
+  unlocked: boolean;
+}
+
+export interface LoanReportDailyRow {
+  date: string;
+  label: string;
+  transactions: number;
+  borrowedBooks: number;
+  returnedBooks: number;
+  activeBooks: number;
+  overdueBooks: number;
+}
+
+export interface LoanReportMonthlyRow {
+  month: number;
+  monthLabel: string;
+  shortLabel: string;
+  transactions: number;
+  borrowedBooks: number;
+  returnedBooks: number;
+  activeBooks: number;
+  overdueBooks: number;
+  fineTotal: number;
+}
+
+export interface LoanReportDetailItem {
+  id: number;
+  loan_id: number;
+  loan_code: string;
+  loan_date: string;
+  member_id: number;
+  member_code: string;
+  member_name: string;
+  book_id: number;
+  book_title: string;
+  book_isbn: string;
+  duration_days: number;
+  due_date: string;
+  returned_at: string | null;
+  status: 'Normal' | 'Jatuh Tempo' | 'Dikembalikan';
+  fine_amount: number;
+  fine_status: 'Tidak Ada' | 'Di Denda' | 'Lunas';
+}
+
+export interface LoanReportData {
+  mode: 'daily' | 'monthly';
+  year: number;
+  month: number;
+  date: string | null;
+  availableYears: number[];
+  summary: {
+    transactions: number;
+    borrowedBooks: number;
+    returnedBooks: number;
+    activeBooks: number;
+    overdueBooks: number;
+    fineTotal: number;
+  };
+  dailyRows: LoanReportDailyRow[];
+  monthlyRows: LoanReportMonthlyRow[];
+  detailItems: LoanReportDetailItem[];
+}
+
+export interface VisitReportDailyRow {
+  date: string;
+  label: string;
+  totalVisits: number;
+  memberVisits: number;
+  guestVisits: number;
+}
+
+export interface VisitReportMonthlyRow {
+  month: number;
+  monthLabel: string;
+  shortLabel: string;
+  totalVisits: number;
+  memberVisits: number;
+  guestVisits: number;
+}
+
+export interface VisitReportData {
+  mode: 'daily' | 'monthly';
+  year: number;
+  month: number;
+  date: string | null;
+  availableYears: number[];
+  summary: {
+    totalVisits: number;
+    memberVisits: number;
+    guestVisits: number;
+  };
+  dailyRows: VisitReportDailyRow[];
+  monthlyRows: VisitReportMonthlyRow[];
+  purposeBreakdown: Array<{ purpose: string; count: number }>;
+  visits: LibraryVisit[];
+}
+
+export interface FineReportData {
+  finePerDay: number;
+  availableYears: number[];
+  summary: {
+    totalAmount: number;
+    paidAmount: number;
+    unpaidAmount: number;
+    totalCount: number;
+    paidCount: number;
+    unpaidCount: number;
+  };
+  fines: FineRecord[];
+}
+
 export const GENERATED_BOOK_COVERS = [
   {
     label: 'Teknologi & Komputer',
@@ -412,3 +541,4 @@ export const GENERATED_BOOK_COVERS = [
     url: '/src/assets/images/cover_ekonomi_digital_1795318475854.jpg',
   },
 ];
+

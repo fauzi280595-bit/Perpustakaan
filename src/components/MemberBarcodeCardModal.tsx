@@ -105,7 +105,7 @@ export function MemberBarcodeCardModal({ member, onClose }: MemberBarcodeCardMod
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 py-4 text-xs">
               <div>
-                <span className="text-slate-500 dark:text-slate-400 block">Email</span>
+                <span className="text-slate-500 dark:text-slate-400 block">Kelas</span>
                 <span className="text-slate-900 dark:text-slate-100 font-medium break-all">{member.email}</span>
               </div>
               <div>

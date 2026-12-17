@@ -18,6 +18,7 @@ import {
   type VisitsListResponse,
 } from '../types';
 import { BarcodeScannerModal } from './BarcodeScannerModal';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface VisitsViewProps {
   token: string;
@@ -50,6 +51,8 @@ export function VisitsView({ token }: VisitsViewProps) {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [pdfExporting, setPdfExporting] = useState(false);
+  const [pendingDeleteVisit, setPendingDeleteVisit] = useState<LibraryVisit | null>(null);
+  const [deletingVisit, setDeletingVisit] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const loadVisitsAndMembers = async () => {
@@ -175,17 +178,28 @@ export function VisitsView({ token }: VisitsViewProps) {
     }
   };
 
-  const handleDeleteVisit = async (visit: LibraryVisit) => {
+  const handleDeleteVisit = (visit: LibraryVisit) => {
+    setFeedback(null);
+    setPendingDeleteVisit(visit);
+  };
+
+  const confirmDeleteVisit = async () => {
+    if (!pendingDeleteVisit) return;
+    setDeletingVisit(true);
     setFeedback(null);
     try {
-      await apiRequest(`/api/visits/${visit.id}`, { method: 'DELETE', token });
-      setFeedback({ type: 'success', text: `Catatan kunjungan ${visit.visit_code} dihapus.` });
+      await apiRequest(`/api/visits/${pendingDeleteVisit.id}`, { method: 'DELETE', token });
+      setFeedback({ type: 'success', text: `Catatan kunjungan ${pendingDeleteVisit.visit_code} dihapus.` });
+      setPendingDeleteVisit(null);
       await loadVisitsAndMembers();
     } catch (err: unknown) {
       setFeedback({
         type: 'error',
         text: err instanceof Error ? err.message : 'Gagal menghapus catatan kunjungan.',
       });
+      setPendingDeleteVisit(null);
+    } finally {
+      setDeletingVisit(false);
     }
   };
 
@@ -658,6 +672,21 @@ export function VisitsView({ token }: VisitsViewProps) {
         title="Scan Barcode Anggota — Alat Scanner (Kunjungan)"
         description="Arahkan alat barcode scanner ke kartu anggota atau ketik kode lalu tekan Enter. Data kunjungan akan otomatis langsung tercatat sesuai tujuan yang dipilih."
         submitLabel="Catat Otomatis"
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingDeleteVisit)}
+        title="Konfirmasi Hapus Catatan Kunjungan"
+        description={
+          pendingDeleteVisit
+            ? `Apakah Anda yakin ingin menghapus log kunjungan ${pendingDeleteVisit.visit_code} (${pendingDeleteVisit.visitor_name})?`
+            : ''
+        }
+        confirmLabel="Ya, Hapus Kunjungan"
+        variant="danger"
+        busy={deletingVisit}
+        onConfirm={confirmDeleteVisit}
+        onCancel={() => !deletingVisit && setPendingDeleteVisit(null)}
       />
     </div>
   );

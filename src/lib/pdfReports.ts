@@ -1,7 +1,17 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { apiRequest, formatDateId, formatRupiah } from './api';
-import type { Book, LibrarySettings, LibraryVisit, Loan, Member, VisitsListResponse } from '../types';
+import type {
+  Book,
+  FineReportData,
+  LibrarySettings,
+  LibraryVisit,
+  Loan,
+  LoanReportData,
+  Member,
+  VisitReportData,
+  VisitsListResponse,
+} from '../types';
 
 export type LibraryPdfReportType = 'members' | 'books' | 'loans' | 'returns' | 'visits';
 
@@ -76,7 +86,7 @@ export function generateMembersPdf(members: Member[], libraryName = 'Perpustakaa
       'Nama Lengkap',
       'Jenis Kelamin',
       'Tgl Lahir',
-      'Email',
+      'Kelas',
       'No. Telepon',
       'Alamat',
       'Pinjam Aktif',
@@ -381,4 +391,226 @@ export async function exportLibraryReportPdf(
   } else {
     generateReturnsPdf(res.loans, libraryName);
   }
+}
+
+export function generateLoansPeriodPdf(
+  report: LoanReportData,
+  periodLabel: string,
+  libraryName = 'Perpustakaan Digital Sekolah',
+): void {
+  const doc = createLandscapePdf(
+    `Laporan Peminjaman Buku (${report.mode === 'daily' ? 'Harian' : 'Bulanan'}) — ${periodLabel}`,
+    `Transaksi: ${report.summary.transactions} · Buku Dipinjam: ${report.summary.borrowedBooks} · Dikembalikan: ${report.summary.returnedBooks} · Masih Dipinjam: ${report.summary.activeBooks} · Jatuh Tempo: ${report.summary.overdueBooks}`,
+    libraryName,
+  );
+
+  if (report.mode === 'daily') {
+    const activeDays = report.dailyRows.filter(
+      (r) => r.transactions > 0 || r.borrowedBooks > 0 || r.returnedBooks > 0,
+    );
+    autoTable(doc, {
+      startY: 35,
+      head: [['Tanggal', 'Transaksi Pinjam', 'Buku Dipinjam', 'Buku Dikembalikan', 'Masih Dipinjam', 'Jatuh Tempo']],
+      body:
+        activeDays.length === 0
+          ? [['Tidak ada aktivitas peminjaman pada periode ini', '0', '0', '0', '0', '0']]
+          : activeDays.map((r) => [
+              formatDateId(r.date),
+              String(r.transactions),
+              String(r.borrowedBooks),
+              String(r.returnedBooks),
+              String(r.activeBooks),
+              String(r.overdueBooks),
+            ]),
+      styles: { fontSize: 8, cellPadding: 2.2, textColor: [30, 41, 59] },
+      headStyles: { fillColor: [29, 78, 216], textColor: 255, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
+      margin: { left: 14, right: 14, bottom: 16 },
+    });
+  } else {
+    autoTable(doc, {
+      startY: 35,
+      head: [['Bulan', 'Transaksi Pinjam', 'Buku Dipinjam', 'Buku Dikembalikan', 'Masih Dipinjam', 'Jatuh Tempo', 'Total Denda']],
+      body: report.monthlyRows.map((r) => [
+        r.monthLabel,
+        String(r.transactions),
+        String(r.borrowedBooks),
+        String(r.returnedBooks),
+        String(r.activeBooks),
+        String(r.overdueBooks),
+        formatRupiah(r.fineTotal),
+      ]),
+      styles: { fontSize: 8, cellPadding: 2.2, textColor: [30, 41, 59] },
+      headStyles: { fillColor: [29, 78, 216], textColor: 255, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
+      margin: { left: 14, right: 14, bottom: 16 },
+    });
+  }
+
+  doc.addPage();
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(15, 23, 42);
+  doc.text(`Rincian Transaksi Peminjaman (${periodLabel})`, 14, 15);
+
+  autoTable(doc, {
+    startY: 20,
+    head: [['No', 'Kode', 'Tgl Pinjam', 'Anggota', 'Judul Buku', 'Jatuh Tempo', 'Tgl Kembali', 'Status', 'Denda']],
+    body:
+      report.detailItems.length === 0
+        ? [['-', '-', '-', '-', 'Belum ada transaksi pada periode ini', '-', '-', '-', '-']]
+        : report.detailItems.map((it, idx) => [
+            String(idx + 1),
+            it.loan_code,
+            formatDateId(it.loan_date),
+            `${it.member_name} (${it.member_code})`,
+            it.book_title,
+            formatDateId(it.due_date),
+            it.returned_at ? formatDateId(it.returned_at) : '-',
+            it.status,
+            it.fine_amount > 0 ? `${formatRupiah(it.fine_amount)} (${it.fine_status})` : '-',
+          ]),
+    styles: { fontSize: 8, cellPadding: 2.1, textColor: [30, 41, 59] },
+    headStyles: { fillColor: [29, 78, 216], textColor: 255, fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+    margin: { left: 14, right: 14, bottom: 16 },
+  });
+
+  addPageFooters(doc, libraryName);
+  doc.save(`laporan-peminjaman-${report.mode}-${report.year}.pdf`);
+}
+
+export function generateFinesPdf(
+  report: FineReportData,
+  periodLabel: string,
+  libraryName = 'Perpustakaan Digital Sekolah',
+): void {
+  const doc = createLandscapePdf(
+    `Laporan Denda Keterlambatan — ${periodLabel}`,
+    `Total Denda: ${formatRupiah(report.summary.totalAmount)} · Lunas: ${formatRupiah(report.summary.paidAmount)} (${report.summary.paidCount}) · Tunggakan: ${formatRupiah(report.summary.unpaidAmount)} (${report.summary.unpaidCount})`,
+    libraryName,
+  );
+
+  autoTable(doc, {
+    startY: 35,
+    head: [[
+      'No',
+      'Kode Transaksi',
+      'Anggota',
+      'Judul Buku',
+      'Jatuh Tempo',
+      'Tgl Kembali',
+      'Terlambat',
+      'Nominal Denda',
+      'Status',
+      'Tgl Bayar',
+    ]],
+    body:
+      report.fines.length === 0
+        ? [['-', '-', 'Tidak ada data denda pada filter ini', '-', '-', '-', '-', '-', '-', '-']]
+        : report.fines.map((f, idx) => [
+            String(idx + 1),
+            f.loan_code,
+            `${f.member_name} (${f.member_code})`,
+            f.book_title,
+            formatDateId(f.due_date),
+            f.returned_at ? formatDateId(f.returned_at) : 'Belum Kembali',
+            `${f.days_late} hari`,
+            formatRupiah(f.fine_amount),
+            f.fine_status,
+            f.fine_paid_at ? formatDateId(f.fine_paid_at) : '-',
+          ]),
+    styles: { fontSize: 8, cellPadding: 2.2, textColor: [30, 41, 59] },
+    headStyles: { fillColor: [185, 28, 28], textColor: 255, fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+    columnStyles: {
+      0: { halign: 'center', cellWidth: 10 },
+      6: { halign: 'right', cellWidth: 18 },
+      7: { halign: 'right', cellWidth: 26 },
+    },
+    margin: { left: 14, right: 14, bottom: 16 },
+  });
+
+  addPageFooters(doc, libraryName);
+  doc.save(`laporan-denda-${new Date().toISOString().slice(0, 10)}.pdf`);
+}
+
+export function generateVisitsPeriodPdf(
+  report: VisitReportData,
+  periodLabel: string,
+  libraryName = 'Perpustakaan Digital Sekolah',
+): void {
+  const doc = createLandscapePdf(
+    `Laporan Kunjungan Perpustakaan (${report.mode === 'daily' ? 'Harian' : 'Bulanan'}) — ${periodLabel}`,
+    `Total Kunjungan: ${report.summary.totalVisits} · Anggota: ${report.summary.memberVisits} · Tamu / Non-Anggota: ${report.summary.guestVisits}`,
+    libraryName,
+  );
+
+  if (report.mode === 'daily') {
+    const activeDays = report.dailyRows.filter((r) => r.totalVisits > 0);
+    autoTable(doc, {
+      startY: 35,
+      head: [['Tanggal', 'Total Kunjungan', 'Pengunjung Anggota', 'Tamu / Non-Anggota']],
+      body:
+        activeDays.length === 0
+          ? [['Tidak ada kunjungan pada periode ini', '0', '0', '0']]
+          : activeDays.map((r) => [
+              formatDateId(r.date),
+              String(r.totalVisits),
+              String(r.memberVisits),
+              String(r.guestVisits),
+            ]),
+      styles: { fontSize: 8, cellPadding: 2.2, textColor: [30, 41, 59] },
+      headStyles: { fillColor: [29, 78, 216], textColor: 255, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
+      margin: { left: 14, right: 14, bottom: 16 },
+    });
+  } else {
+    autoTable(doc, {
+      startY: 35,
+      head: [['Bulan', 'Total Kunjungan', 'Pengunjung Anggota', 'Tamu / Non-Anggota']],
+      body: report.monthlyRows.map((r) => [
+        r.monthLabel,
+        String(r.totalVisits),
+        String(r.memberVisits),
+        String(r.guestVisits),
+      ]),
+      styles: { fontSize: 8, cellPadding: 2.2, textColor: [30, 41, 59] },
+      headStyles: { fillColor: [29, 78, 216], textColor: 255, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
+      margin: { left: 14, right: 14, bottom: 16 },
+    });
+  }
+
+  doc.addPage();
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(15, 23, 42);
+  doc.text(`Rincian Kunjungan (${periodLabel})`, 14, 15);
+
+  autoTable(doc, {
+    startY: 20,
+    head: [['No', 'Kode', 'Tanggal', 'Masuk', 'Nama Pengunjung', 'Tipe', 'Identitas', 'Tujuan', 'Catatan']],
+    body:
+      report.visits.length === 0
+        ? [['-', '-', '-', '-', 'Belum ada kunjungan pada periode ini', '-', '-', '-', '-']]
+        : report.visits.map((v, idx) => [
+            String(idx + 1),
+            v.visit_code,
+            formatDateId(v.visit_date),
+            (v.check_in_at || '').slice(11, 16) || '-',
+            v.visitor_name,
+            v.visitor_type,
+            v.visitor_identifier || '-',
+            v.purpose,
+            v.notes || '-',
+          ]),
+    styles: { fontSize: 8, cellPadding: 2.1, textColor: [30, 41, 59] },
+    headStyles: { fillColor: [29, 78, 216], textColor: 255, fontStyle: 'bold' },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+    margin: { left: 14, right: 14, bottom: 16 },
+  });
+
+  addPageFooters(doc, libraryName);
+  doc.save(`laporan-kunjungan-${report.mode}-${report.year}.pdf`);
 }

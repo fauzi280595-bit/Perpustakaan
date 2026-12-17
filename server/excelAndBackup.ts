@@ -36,7 +36,7 @@ export async function exportMembersExcelBuffer(templateOnly = false): Promise<Bu
   sheet.columns = [
     { header: 'Kode Barcode', key: 'member_code', width: 18 },
     { header: 'Nama Lengkap', key: 'name', width: 26 },
-    { header: 'Email', key: 'email', width: 30 },
+    { header: 'Kelas', key: 'email', width: 24 },
     { header: 'Nomor Telepon', key: 'phone', width: 18 },
     { header: 'Alamat', key: 'address', width: 34 },
     { header: 'Tanggal Lahir', key: 'birth_date', width: 16 },
@@ -49,7 +49,7 @@ export async function exportMembersExcelBuffer(templateOnly = false): Promise<Bu
     sheet.addRow({
       member_code: '(Otomatis)',
       name: 'Contoh Siswa Baru',
-      email: 'siswa.baru@sekolah.sch.id',
+      email: 'X IPA 1',
       phone: '081234567890',
       address: 'Jl. Pendidikan No. 10, Bandung',
       birth_date: '2009-05-15',
@@ -100,15 +100,15 @@ export async function importMembersFromExcelBuffer(buffer: Buffer): Promise<{
   };
 
   const nameCol = findCol(['namalengkap', 'nama', 'name']);
-  const emailCol = findCol(['email', 'surel']);
+  const classCol = findCol(['kelas', 'class', 'rombonganbelajar', 'rombel', 'email', 'surel']);
   const phoneCol = findCol(['nomortelepon', 'telepon', 'notelp', 'hp', 'phone']);
   const addressCol = findCol(['alamat', 'address']);
   const birthCol = findCol(['tanggallahir', 'tgllahir', 'birthdate']);
   const genderCol = findCol(['jeniskelamin', 'kelamin', 'gender']);
   const codeCol = findCol(['kodebarcode', 'kodeanggota', 'membercode']);
 
-  if (!nameCol || !emailCol) {
-    throw new Error('Header Excel wajib memiliki minimal kolom "Nama Lengkap" dan "Email".');
+  if (!nameCol || !classCol) {
+    throw new Error('Header Excel wajib memiliki minimal kolom "Nama Lengkap" dan "Kelas".');
   }
 
   const errors: string[] = [];
@@ -124,18 +124,12 @@ export async function importMembersFromExcelBuffer(buffer: Buffer): Promise<{
     for (let r = 2; r <= sheet.rowCount; r++) {
       const row = sheet.getRow(r);
       const name = cellToString(row.getCell(nameCol).value);
-      const email = cellToString(row.getCell(emailCol).value).toLowerCase();
-      if (!name && !email) continue;
+      const memberClass = cellToString(row.getCell(classCol).value).trim();
+      if (!name && !memberClass) continue;
 
-      if (!name || !email.includes('@')) {
+      if (!name || !memberClass) {
         skipped++;
-        errors.push(`Baris ${r}: Nama atau email tidak valid.`);
-        continue;
-      }
-
-      if (await tx.get('SELECT id FROM members WHERE LOWER(email) = ?', [email])) {
-        skipped++;
-        errors.push(`Baris ${r}: Email ${email} sudah terdaftar.`);
+        errors.push(`Baris ${r}: Nama atau kelas tidak boleh kosong.`);
         continue;
       }
 
@@ -166,7 +160,7 @@ export async function importMembersFromExcelBuffer(buffer: Buffer): Promise<{
         INSERT INTO members (member_code, name, email, phone, address, birth_date, gender)
         VALUES (?, ?, ?, ?, ?, ?, ?)
       `,
-        [memberCode, name, email, phone, address, birthDate, gender],
+        [memberCode, name, memberClass, phone, address, birthDate, gender],
       );
       inserted++;
     }

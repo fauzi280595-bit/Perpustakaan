@@ -241,7 +241,7 @@ export function BorrowingView({ token }: BorrowingViewProps) {
                 type="text"
                 value={memberSearch}
                 onChange={(e) => setMemberSearch(e.target.value)}
-                placeholder="Ketik Nama, Email, atau Kode Barcode Anggota (misal LIB-2026-0001)..."
+                placeholder="Ketik Nama, Kelas, atau Kode Barcode Anggota (misal LIB-2026-0001)..."
                 className="w-full pl-10 pr-4 py-2 text-sm bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>

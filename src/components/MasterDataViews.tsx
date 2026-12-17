@@ -27,6 +27,7 @@ import {
   type Rack,
 } from '../types';
 import { BookCoverImage } from './BookCoverImage';
+import { ConfirmDialog } from './ConfirmDialog';
 import { MemberBarcodeCardModal } from './MemberBarcodeCardModal';
 
 // ===========================
@@ -54,6 +55,10 @@ export function MembersView({ token }: { token: string }) {
   const [birthDate, setBirthDate] = useState('2009-01-01');
   const [gender, setGender] = useState<'Laki-laki' | 'Perempuan'>('Laki-laki');
   const [submitting, setSubmitting] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<
+    { type: 'update' } | { type: 'delete'; member: Member } | null
+  >(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   const loadMembers = async (q = search) => {
     setLoading(true);
@@ -103,11 +108,48 @@ export function MembersView({ token }: { token: string }) {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
     setError(null);
+    if (editingMember) {
+      setConfirmAction({ type: 'update' });
+      return;
+    }
+    setSubmitting(true);
     const cleanedCode = memberCode.trim().toUpperCase();
     try {
-      if (editingMember) {
+      await apiRequest('/api/members', {
+        method: 'POST',
+        token,
+        body: {
+          member_code: cleanedCode || undefined,
+          name,
+          email,
+          phone,
+          address,
+          birth_date: birthDate,
+          gender,
+        },
+      });
+      setFormOpen(false);
+      await loadMembers();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan data anggota.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDelete = (m: Member) => {
+    setError(null);
+    setConfirmAction({ type: 'delete', member: m });
+  };
+
+  const executeConfirmedAction = async () => {
+    if (!confirmAction) return;
+    setConfirmBusy(true);
+    setError(null);
+    try {
+      if (confirmAction.type === 'update' && editingMember) {
+        const cleanedCode = memberCode.trim().toUpperCase();
         await apiRequest(`/api/members/${editingMember.id}`, {
           method: 'PUT',
           token,
@@ -121,37 +163,23 @@ export function MembersView({ token }: { token: string }) {
             gender,
           },
         });
-      } else {
-        await apiRequest('/api/members', {
-          method: 'POST',
-          token,
-          body: {
-            member_code: cleanedCode || undefined,
-            name,
-            email,
-            phone,
-            address,
-            birth_date: birthDate,
-            gender,
-          },
-        });
+        setFormOpen(false);
+      } else if (confirmAction.type === 'delete') {
+        await apiRequest(`/api/members/${confirmAction.member.id}`, { method: 'DELETE', token });
       }
-      setFormOpen(false);
+      setConfirmAction(null);
       await loadMembers();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan data anggota.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : confirmAction.type === 'delete'
+            ? 'Gagal menghapus anggota.'
+            : 'Gagal memperbarui data anggota.',
+      );
+      setConfirmAction(null);
     } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleDelete = async (m: Member) => {
-    setError(null);
-    try {
-      await apiRequest(`/api/members/${m.id}`, { method: 'DELETE', token });
-      await loadMembers();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Gagal menghapus anggota.');
+      setConfirmBusy(false);
     }
   };
 
@@ -295,7 +323,7 @@ export function MembersView({ token }: { token: string }) {
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Cari nama, email, telepon, atau kode barcode..."
+          placeholder="Cari nama, kelas, telepon, atau kode barcode..."
           className="w-full pl-10 pr-4 py-2 text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
         />
       </div>
@@ -311,7 +339,7 @@ export function MembersView({ token }: { token: string }) {
               <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300">
                 <th className="py-3 px-4">Kode Barcode</th>
                 <th className="py-3 px-4">Nama & Biodata</th>
-                <th className="py-3 px-4">Kontak & Alamat</th>
+                <th className="py-3 px-4">Kelas, Kontak & Alamat</th>
                 <th className="py-3 px-4 text-right">Status Pinjaman</th>
                 <th className="py-3 px-4 text-right">Aksi</th>
               </tr>
@@ -329,7 +357,7 @@ export function MembersView({ token }: { token: string }) {
                     </div>
                   </td>
                   <td className="py-3 px-4 text-xs text-slate-600 dark:text-slate-300">
-                    <div>{m.email} · {m.phone}</div>
+                    <div><span className="font-medium text-slate-800 dark:text-slate-200">{m.email}</span> · {m.phone}</div>
                     <div className="text-slate-500 dark:text-slate-400 truncate max-w-xs">{m.address}</div>
                   </td>
                   <td className="py-3 px-4 text-right text-xs tabular-nums">
@@ -429,12 +457,13 @@ export function MembersView({ token }: { token: string }) {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">Email</label>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">Kelas</label>
                   <input
-                    type="email"
+                    type="text"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Contoh: X IPA 1"
                     className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
                 </div>
@@ -502,6 +531,21 @@ export function MembersView({ token }: { token: string }) {
       )}
 
       <MemberBarcodeCardModal member={barcodeMember} onClose={() => setBarcodeMember(null)} />
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmAction)}
+        title={confirmAction?.type === 'delete' ? 'Konfirmasi Hapus Anggota' : 'Konfirmasi Perubahan Data Anggota'}
+        description={
+          confirmAction?.type === 'delete'
+            ? `Apakah Anda yakin ingin menghapus anggota "${confirmAction.member.name}" (${confirmAction.member.member_code})? Data akan dihapus dari database.`
+            : `Simpan perubahan data untuk anggota "${name}" (${memberCode || editingMember?.member_code || ''})?`
+        }
+        confirmLabel={confirmAction?.type === 'delete' ? 'Ya, Hapus Anggota' : 'Ya, Perbarui Data'}
+        variant={confirmAction?.type === 'delete' ? 'danger' : 'warning'}
+        busy={confirmBusy}
+        onConfirm={executeConfirmedAction}
+        onCancel={() => !confirmBusy && setConfirmAction(null)}
+      />
     </div>
   );
 }
@@ -534,6 +578,10 @@ export function BooksView({ token }: { token: string }) {
   const [rackId, setRackId] = useState<number>(0);
   const [stockTotal, setStockTotal] = useState(5);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<
+    { type: 'update' } | { type: 'delete'; book: Book } | null
+  >(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   const loadAll = async () => {
     setLoading(true);
@@ -591,8 +639,12 @@ export function BooksView({ token }: { token: string }) {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
     setError(null);
+    if (editingBook) {
+      setConfirmAction({ type: 'update' });
+      return;
+    }
+    setSubmitting(true);
     try {
       const body = {
         title,
@@ -605,11 +657,7 @@ export function BooksView({ token }: { token: string }) {
         rack_id: Number(rackId),
         stock_total: Number(stockTotal),
       };
-      if (editingBook) {
-        await apiRequest(`/api/books/${editingBook.id}`, { method: 'PUT', token, body });
-      } else {
-        await apiRequest('/api/books', { method: 'POST', token, body });
-      }
+      await apiRequest('/api/books', { method: 'POST', token, body });
       setFormOpen(false);
       await loadAll();
     } catch (err: unknown) {
@@ -619,13 +667,46 @@ export function BooksView({ token }: { token: string }) {
     }
   };
 
-  const handleDelete = async (b: Book) => {
+  const handleDelete = (b: Book) => {
+    setError(null);
+    setConfirmAction({ type: 'delete', book: b });
+  };
+
+  const executeConfirmedAction = async () => {
+    if (!confirmAction) return;
+    setConfirmBusy(true);
     setError(null);
     try {
-      await apiRequest(`/api/books/${b.id}`, { method: 'DELETE', token });
+      if (confirmAction.type === 'update' && editingBook) {
+        const body = {
+          title,
+          author,
+          publisher,
+          isbn,
+          publish_year: Number(publishYear),
+          cover_url: coverUrl,
+          category_id: Number(categoryId),
+          rack_id: Number(rackId),
+          stock_total: Number(stockTotal),
+        };
+        await apiRequest(`/api/books/${editingBook.id}`, { method: 'PUT', token, body });
+        setFormOpen(false);
+      } else if (confirmAction.type === 'delete') {
+        await apiRequest(`/api/books/${confirmAction.book.id}`, { method: 'DELETE', token });
+      }
+      setConfirmAction(null);
       await loadAll();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Gagal menghapus buku.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : confirmAction.type === 'delete'
+            ? 'Gagal menghapus buku.'
+            : 'Gagal memperbarui buku.',
+      );
+      setConfirmAction(null);
+    } finally {
+      setConfirmBusy(false);
     }
   };
 
@@ -1012,6 +1093,20 @@ export function BooksView({ token }: { token: string }) {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        isOpen={Boolean(confirmAction)}
+        title={confirmAction?.type === 'delete' ? 'Konfirmasi Hapus Buku' : 'Konfirmasi Perubahan Data Buku'}
+        description={
+          confirmAction?.type === 'delete'
+            ? `Apakah Anda yakin ingin menghapus buku "${confirmAction.book.title}" (ISBN ${confirmAction.book.isbn})? Data akan dihapus dari database.`
+            : `Simpan perubahan data untuk buku "${title}" (ISBN ${isbn})?`
+        }
+        confirmLabel={confirmAction?.type === 'delete' ? 'Ya, Hapus Buku' : 'Ya, Perbarui Buku'}
+        variant={confirmAction?.type === 'delete' ? 'danger' : 'warning'}
+        busy={confirmBusy}
+        onConfirm={executeConfirmedAction}
+        onCancel={() => !confirmBusy && setConfirmAction(null)}
+      />
     </div>
   );
 }
@@ -1033,6 +1128,14 @@ export function CategoriesAndRacksView({ token }: { token: string }) {
   const [rackName, setRackName] = useState('');
   const [rackLoc, setRackLoc] = useState('');
   const [editingRackId, setEditingRackId] = useState<number | null>(null);
+  const [confirmAction, setConfirmAction] = useState<
+    | { type: 'update_cat' }
+    | { type: 'delete_cat'; cat: Category }
+    | { type: 'update_rack' }
+    | { type: 'delete_rack'; rack: Rack }
+    | null
+  >(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   const loadData = async () => {
     try {
@@ -1054,73 +1157,92 @@ export function CategoriesAndRacksView({ token }: { token: string }) {
   const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (editingCatId) {
+      setConfirmAction({ type: 'update_cat' });
+      return;
+    }
     try {
-      if (editingCatId) {
-        await apiRequest(`/api/categories/${editingCatId}`, {
-          method: 'PUT',
-          token,
-          body: { name: catName, description: catDesc },
-        });
-      } else {
-        await apiRequest('/api/categories', {
-          method: 'POST',
-          token,
-          body: { name: catName, description: catDesc },
-        });
-      }
+      await apiRequest('/api/categories', {
+        method: 'POST',
+        token,
+        body: { name: catName, description: catDesc },
+      });
       setCatName('');
       setCatDesc('');
-      setEditingCatId(null);
       await loadData();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Gagal menyimpan kategori.');
     }
   };
 
-  const handleDeleteCategory = async (id: number) => {
+  const handleDeleteCategory = (cat: Category) => {
     setError(null);
-    try {
-      await apiRequest(`/api/categories/${id}`, { method: 'DELETE', token });
-      await loadData();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Gagal menghapus kategori.');
-    }
+    setConfirmAction({ type: 'delete_cat', cat });
   };
 
   const handleSaveRack = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (editingRackId) {
+      setConfirmAction({ type: 'update_rack' });
+      return;
+    }
     try {
-      if (editingRackId) {
-        await apiRequest(`/api/racks/${editingRackId}`, {
-          method: 'PUT',
-          token,
-          body: { code: rackCode, name: rackName, location: rackLoc },
-        });
-      } else {
-        await apiRequest('/api/racks', {
-          method: 'POST',
-          token,
-          body: { code: rackCode, name: rackName, location: rackLoc },
-        });
-      }
+      await apiRequest('/api/racks', {
+        method: 'POST',
+        token,
+        body: { code: rackCode, name: rackName, location: rackLoc },
+      });
       setRackCode('');
       setRackName('');
       setRackLoc('');
-      setEditingRackId(null);
       await loadData();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Gagal menyimpan rak.');
     }
   };
 
-  const handleDeleteRack = async (id: number) => {
+  const handleDeleteRack = (rack: Rack) => {
+    setError(null);
+    setConfirmAction({ type: 'delete_rack', rack });
+  };
+
+  const executeConfirmedAction = async () => {
+    if (!confirmAction) return;
+    setConfirmBusy(true);
     setError(null);
     try {
-      await apiRequest(`/api/racks/${id}`, { method: 'DELETE', token });
+      if (confirmAction.type === 'update_cat' && editingCatId) {
+        await apiRequest(`/api/categories/${editingCatId}`, {
+          method: 'PUT',
+          token,
+          body: { name: catName, description: catDesc },
+        });
+        setCatName('');
+        setCatDesc('');
+        setEditingCatId(null);
+      } else if (confirmAction.type === 'delete_cat') {
+        await apiRequest(`/api/categories/${confirmAction.cat.id}`, { method: 'DELETE', token });
+      } else if (confirmAction.type === 'update_rack' && editingRackId) {
+        await apiRequest(`/api/racks/${editingRackId}`, {
+          method: 'PUT',
+          token,
+          body: { code: rackCode, name: rackName, location: rackLoc },
+        });
+        setRackCode('');
+        setRackName('');
+        setRackLoc('');
+        setEditingRackId(null);
+      } else if (confirmAction.type === 'delete_rack') {
+        await apiRequest(`/api/racks/${confirmAction.rack.id}`, { method: 'DELETE', token });
+      }
+      setConfirmAction(null);
       await loadData();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Gagal menghapus rak.');
+      setError(err instanceof Error ? err.message : 'Gagal memproses perubahan kategori/rak.');
+      setConfirmAction(null);
+    } finally {
+      setConfirmBusy(false);
     }
   };
 
@@ -1208,7 +1330,7 @@ export function CategoriesAndRacksView({ token }: { token: string }) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDeleteCategory(cat.id)}
+                    onClick={() => handleDeleteCategory(cat)}
                     className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg"
                     aria-label="Hapus kategori"
                   >
@@ -1300,7 +1422,7 @@ export function CategoriesAndRacksView({ token }: { token: string }) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDeleteRack(rack.id)}
+                    onClick={() => handleDeleteRack(rack)}
                     className="p-1.5 text-slate-500 dark:text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg"
                     aria-label="Hapus rak"
                   >
@@ -1312,6 +1434,41 @@ export function CategoriesAndRacksView({ token }: { token: string }) {
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmAction)}
+        title={
+          confirmAction?.type === 'delete_cat'
+            ? 'Konfirmasi Hapus Kategori'
+            : confirmAction?.type === 'delete_rack'
+              ? 'Konfirmasi Hapus Rak'
+              : confirmAction?.type === 'update_cat'
+                ? 'Konfirmasi Perubahan Kategori'
+                : 'Konfirmasi Perubahan Rak'
+        }
+        description={
+          confirmAction?.type === 'delete_cat'
+            ? `Apakah Anda yakin ingin menghapus kategori "${confirmAction.cat.name}"?`
+            : confirmAction?.type === 'delete_rack'
+              ? `Apakah Anda yakin ingin menghapus rak "${confirmAction.rack.code} — ${confirmAction.rack.name}"?`
+              : confirmAction?.type === 'update_cat'
+                ? `Simpan perubahan pada kategori "${catName}"?`
+                : `Simpan perubahan pada rak "${rackCode} — ${rackName}"?`
+        }
+        confirmLabel={
+          confirmAction?.type === 'delete_cat' || confirmAction?.type === 'delete_rack'
+            ? 'Ya, Hapus'
+            : 'Ya, Perbarui'
+        }
+        variant={
+          confirmAction?.type === 'delete_cat' || confirmAction?.type === 'delete_rack'
+            ? 'danger'
+            : 'warning'
+        }
+        busy={confirmBusy}
+        onConfirm={executeConfirmedAction}
+        onCancel={() => !confirmBusy && setConfirmAction(null)}
+      />
     </div>
   );
 }

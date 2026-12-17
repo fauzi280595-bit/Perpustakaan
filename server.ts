@@ -5,12 +5,19 @@ import { createServer as createViteServer } from 'vite';
 import { ensureDbInitialized } from './server/db.ts';
 import { ensureSystemSuperAdminUser } from './server/auth.ts';
 import { startEmailNotificationScheduler } from './server/emailService.ts';
+import { getAppsScriptStatus, pullFromAppsScript } from './server/appsScriptSync.ts';
 import { apiRouter } from './server/routes.ts';
 
 async function startServer(): Promise<void> {
   await ensureDbInitialized();
   await ensureSystemSuperAdminUser();
   startEmailNotificationScheduler();
+
+  void getAppsScriptStatus()
+    .then((status) => (status.connected ? pullFromAppsScript() : null))
+    .catch((err) => {
+      console.warn('Initial Google Sheets sync skipped:', err instanceof Error ? err.message : err);
+    });
 
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;

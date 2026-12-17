@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Router } from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import {
@@ -45,8 +46,33 @@ import {
   runAutomaticOverdueAndFineNotifications,
   sendManualFineReminder,
 } from './emailService.ts';
+import { sheetsRouter } from './appsScriptRoutes.ts';
+import { pushTablesToAppsScript, scheduleBackgroundSheetsSync } from './appsScriptSync.ts';
+import { reportsRouter } from './reportRoutes.ts';
 
 export const apiRouter = Router();
+
+apiRouter.use((req: Request, res: Response, next: NextFunction) => {
+  const mutating = req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH' || req.method === 'DELETE';
+  const reqPath = req.path || '';
+  const skipSync =
+    (reqPath.startsWith('/auth') && reqPath !== '/auth/setup') ||
+    reqPath.startsWith('/accounts') ||
+    reqPath.startsWith('/sheets') ||
+    reqPath.startsWith('/reports') ||
+    reqPath.startsWith('/backup/export');
+  if (mutating && !skipSync) {
+    res.on('finish', () => {
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        scheduleBackgroundSheetsSync();
+      }
+    });
+  }
+  next();
+});
+
+apiRouter.use('/sheets', sheetsRouter);
+apiRouter.use('/reports', reportsRouter);
 
 function wrapAsync(
   handler: (req: AuthenticatedRequest, res: Response, next: NextFunction) => Promise<void>,
@@ -810,6 +836,7 @@ apiRouter.delete(
       res.status(409).json({ error: `Kategori tidak dapat dihapus karena masih digunakan oleh ${inUse} judul buku.` });
       return;
     }
+    const existingRow = await dbGet('SELECT * FROM categories WHERE id = ?', [id]);
     const result = await dbRun('DELETE FROM categories WHERE id = ?', [id]);
     if (result.changes === 0) {
       res.status(404).json({ error: 'Kategori tidak ditemukan.' });
@@ -922,6 +949,7 @@ apiRouter.delete(
       res.status(409).json({ error: `Rak tidak dapat dihapus karena masih ditempati oleh ${inUse} judul buku.` });
       return;
     }
+    const existingRow = await dbGet('SELECT * FROM racks WHERE id = ?', [id]);
     const result = await dbRun('DELETE FROM racks WHERE id = ?', [id]);
     if (result.changes === 0) {
       res.status(404).json({ error: 'Rak tidak ditemukan.' });
@@ -994,6 +1022,7 @@ apiRouter.post(
       `,
         [title, author, publisher, isbn, publishYear, coverUrl, categoryId, rackId, stockTotal, stockTotal],
       );
+
 
       const created = await dbGet(
         `
@@ -1079,6 +1108,7 @@ apiRouter.put(
         [title, author, publisher, isbn, publishYear, coverUrl, categoryId, rackId, stockTotal, newStockAvailable, id],
       );
 
+
       const updated = await dbGet(
         `
         SELECT b.*, c.name AS category_name, r.code AS rack_code, r.name AS rack_name
@@ -1119,6 +1149,7 @@ apiRouter.delete(
       return;
     }
 
+    const existingRow = await dbGet('SELECT * FROM books WHERE id = ?', [id]);
     const result = await dbRun('DELETE FROM books WHERE id = ?', [id]);
     if (result.changes === 0) {
       res.status(404).json({ error: 'Buku tidak ditemukan.' });
@@ -1200,16 +1231,24 @@ apiRouter.post(
   requireAuth,
   wrapAsync(async (req: AuthenticatedRequest, res: Response) => {
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
-    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const rawClass =
+      typeof req.body?.kelas === 'string'
+        ? req.body.kelas
+        : typeof req.body?.class_name === 'string'
+          ? req.body.class_name
+          : typeof req.body?.email === 'string'
+            ? req.body.email
+            : '';
+    const memberClass = rawClass.trim();
     const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
     const address = typeof req.body?.address === 'string' ? req.body.address.trim() : '';
     const birthDate = typeof req.body?.birth_date === 'string' ? req.body.birth_date.trim() : '';
     const gender = req.body?.gender === 'Perempuan' ? 'Perempuan' : req.body?.gender === 'Laki-laki' ? 'Laki-laki' : '';
     const manualCode = typeof req.body?.member_code === 'string' ? req.body.member_code.trim().toUpperCase() : '';
 
-    if (!name || !email.includes('@') || !phone || !address || !birthDate || !gender) {
+    if (!name || !memberClass || !phone || !address || !birthDate || !gender) {
       res.status(400).json({
-        error: 'Semua data anggota (Nama, Email, Telepon, Alamat, Tanggal Lahir, Jenis Kelamin) wajib diisi.',
+        error: 'Semua data anggota (Nama, Kelas, Telepon, Alamat, Tanggal Lahir, Jenis Kelamin) wajib diisi.',
       });
       return;
     }
@@ -1234,14 +1273,14 @@ apiRouter.post(
         INSERT INTO members (member_code, name, email, phone, address, birth_date, gender)
         VALUES (?, ?, ?, ?, ?, ?, ?)
       `,
-        [memberCode, name, email, phone, address, birthDate, gender],
+        [memberCode, name, memberClass, phone, address, birthDate, gender],
       );
 
       const created = await dbGet('SELECT * FROM members WHERE id = ?', [insertedId]);
       res.status(201).json({ member: created });
     } catch (err: unknown) {
       if (isUniqueConstraintError(err)) {
-        res.status(409).json({ error: 'Email atau kode barcode anggota sudah terdaftar.' });
+        res.status(409).json({ error: 'Kode barcode anggota sudah terdaftar.' });
         return;
       }
       res.status(500).json({ error: 'Gagal menambahkan anggota.' });
@@ -1255,14 +1294,22 @@ apiRouter.put(
   wrapAsync(async (req: AuthenticatedRequest, res: Response) => {
     const id = Number(req.params.id);
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
-    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const rawClass =
+      typeof req.body?.kelas === 'string'
+        ? req.body.kelas
+        : typeof req.body?.class_name === 'string'
+          ? req.body.class_name
+          : typeof req.body?.email === 'string'
+            ? req.body.email
+            : '';
+    const memberClass = rawClass.trim();
     const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
     const address = typeof req.body?.address === 'string' ? req.body.address.trim() : '';
     const birthDate = typeof req.body?.birth_date === 'string' ? req.body.birth_date.trim() : '';
     const gender = req.body?.gender === 'Perempuan' ? 'Perempuan' : req.body?.gender === 'Laki-laki' ? 'Laki-laki' : '';
     const requestedCode = typeof req.body?.member_code === 'string' ? req.body.member_code.trim().toUpperCase() : '';
 
-    if (!Number.isFinite(id) || !name || !email.includes('@') || !phone || !address || !birthDate || !gender) {
+    if (!Number.isFinite(id) || !name || !memberClass || !phone || !address || !birthDate || !gender) {
       res.status(400).json({ error: 'Data anggota tidak lengkap atau tidak valid.' });
       return;
     }
@@ -1300,14 +1347,14 @@ apiRouter.put(
         SET member_code = ?, name = ?, email = ?, phone = ?, address = ?, birth_date = ?, gender = ?
         WHERE id = ?
       `,
-        [finalCode, name, email, phone, address, birthDate, gender, id],
+        [finalCode, name, memberClass, phone, address, birthDate, gender, id],
       );
 
       const updated = await dbGet('SELECT * FROM members WHERE id = ?', [id]);
       res.json({ member: updated });
     } catch (err: unknown) {
       if (isUniqueConstraintError(err)) {
-        res.status(409).json({ error: 'Email atau kode barcode sudah digunakan oleh anggota lain.' });
+        res.status(409).json({ error: 'Kode barcode sudah digunakan oleh anggota lain.' });
         return;
       }
       res.status(500).json({ error: 'Gagal memperbarui data anggota.' });
@@ -1331,6 +1378,7 @@ apiRouter.delete(
       res.status(409).json({ error: 'Anggota tidak dapat dihapus karena memiliki riwayat transaksi peminjaman.' });
       return;
     }
+    const existingRow = await dbGet('SELECT * FROM members WHERE id = ?', [id]);
     const result = await dbRun('DELETE FROM members WHERE id = ?', [id]);
     if (result.changes === 0) {
       res.status(404).json({ error: 'Anggota tidak ditemukan.' });
@@ -1779,16 +1827,17 @@ apiRouter.post(
     try {
       const insertedId = await dbInsert(
         `
-        INSERT INTO users (name, email, password_hash, role, is_active)
-        VALUES (?, ?, ?, ?, 1)
+        INSERT INTO users (uuid, name, email, password_hash, role, is_active)
+        VALUES (?, ?, ?, ?, ?, 1)
       `,
-        [name, email, hashPassword(password), role],
+        [crypto.randomUUID(), name, email, hashPassword(password), role],
       );
 
       const created = await dbGet('SELECT id, name, email, role, is_active, created_at FROM users WHERE id = ?', [
         insertedId,
       ]);
-      res.status(201).json({ account: created });
+      const sheetsSync = await pushTablesToAppsScript(['users']);
+      res.status(201).json({ account: created, sheetsSync });
     } catch (err: unknown) {
       if (isUniqueConstraintError(err)) {
         res.status(409).json({ error: 'Email akun sudah terdaftar.' });
@@ -1854,7 +1903,8 @@ apiRouter.patch(
     }
 
     const updated = await dbGet('SELECT id, name, email, role, is_active, created_at FROM users WHERE id = ?', [id]);
-    res.json({ account: updated });
+    const sheetsSync = await pushTablesToAppsScript(['users']);
+    res.json({ account: updated, sheetsSync });
   }),
 );
 
@@ -1896,7 +1946,8 @@ apiRouter.delete(
     }
 
     await dbRun('DELETE FROM users WHERE id = ?', [id]);
-    res.json({ ok: true });
+    const sheetsSync = await pushTablesToAppsScript(['users']);
+    res.json({ ok: true, sheetsSync });
   }),
 );
 
@@ -2340,6 +2391,7 @@ apiRouter.post(
       ],
     );
 
+
     const created = await dbGet(
       `
       SELECT v.*, u.name AS staff_name
@@ -2363,6 +2415,7 @@ apiRouter.delete(
       res.status(400).json({ error: 'ID kunjungan tidak valid.' });
       return;
     }
+    const existingRow = await dbGet('SELECT * FROM library_visits WHERE id = ?', [id]);
     const result = await dbRun('DELETE FROM library_visits WHERE id = ?', [id]);
     if (result.changes === 0) {
       res.status(404).json({ error: 'Data kunjungan tidak ditemukan.' });

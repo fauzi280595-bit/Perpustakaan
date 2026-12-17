@@ -7,6 +7,7 @@ import {
   BookOpen,
   ClipboardCheck,
   Database,
+  FileBarChart2,
   FolderTree,
   Globe,
   LogOut,
@@ -27,10 +28,12 @@ import { BorrowingView, FinesView, ReturnsView } from './components/CirculationV
 import { VisitsView } from './components/VisitsView';
 import { BooksView, CategoriesAndRacksView, MembersView } from './components/MasterDataViews';
 import { AccountsView, BackupRestoreView, FineSettingsView, ResetDataView } from './components/SuperAdminViews';
+import { ReportsView } from './components/ReportsView';
 import { ThemeSkinPicker } from './components/ThemeSkinPicker';
 
 type StaffTab =
   | 'dashboard'
+  | 'reports'
   | 'visits'
   | 'borrowing'
   | 'returns'
@@ -45,6 +48,7 @@ type StaffTab =
 
 const TAB_LABELS: Record<StaffTab, string> = {
   dashboard: 'Dashboard Statistik',
+  reports: 'Laporan Perpustakaan',
   visits: 'Kunjungan Perpustakaan',
   borrowing: 'Peminjaman Buku',
   returns: 'Pengembalian Buku',
@@ -160,7 +164,10 @@ export default function App() {
   }> = [
     {
       heading: 'Ringkasan',
-      items: [{ id: 'dashboard', label: 'Dashboard', icon: BarChart3 }],
+      items: [
+        { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
+        { id: 'reports', label: 'Laporan', icon: FileBarChart2 },
+      ],
     },
     {
       heading: 'Sirkulasi & Layanan',
@@ -340,6 +347,7 @@ export default function App() {
           {activeTab === 'dashboard' && (
             <DashboardView token={token} onNavigate={(t) => handleSelectTab(t as StaffTab)} />
           )}
+          {activeTab === 'reports' && <ReportsView token={token} />}
           {activeTab === 'visits' && <VisitsView token={token} />}
           {activeTab === 'borrowing' && <BorrowingView token={token} />}
           {activeTab === 'returns' && <ReturnsView token={token} />}
