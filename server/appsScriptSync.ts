@@ -30,7 +30,7 @@ const SETTING_KEYS = {
 
 const INTERNAL_SETTING_PREFIX = 'apps_script_';
 const ALLOWED_HOSTS = new Set(['script.google.com', 'script.googleusercontent.com']);
-const REQUEST_TIMEOUT_MS = 20_000;
+const REQUEST_TIMEOUT_MS = 45_000;
 
 export interface AppsScriptStatusInfo {
   connected: boolean;
@@ -108,7 +108,7 @@ function assertAllowedRedirectUrl(urlString: string): string {
   return parsed.toString();
 }
 
-async function fetchAppsScriptJson(
+async function fetchAppsScriptJsonOnce(
   url: string,
   options: { method: 'GET' } | { method: 'POST'; body: Record<string, unknown> },
 ): Promise<AppsScriptJsonResponse> {
@@ -163,7 +163,7 @@ async function fetchAppsScriptJson(
       return parsed;
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') {
-        throw new Error('Koneksi ke Google Apps Script melebihi batas waktu (20 detik).');
+        throw new Error('Koneksi ke Google Apps Script melebihi batas waktu (45 detik).');
       }
       throw err;
     } finally {
@@ -174,28 +174,51 @@ async function fetchAppsScriptJson(
   throw new Error('Terlalu banyak pengalihan dari Google Apps Script.');
 }
 
+async function fetchAppsScriptJson(
+  url: string,
+  options: { method: 'GET' } | { method: 'POST'; body: Record<string, unknown> },
+): Promise<AppsScriptJsonResponse> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      return await fetchAppsScriptJsonOnce(url, options);
+    } catch (err) {
+      lastError = err;
+      const msg = err instanceof Error ? err.message : '';
+      const isFatal =
+        msg.includes('Token API tidak valid') ||
+        msg.includes('bukan JSON valid') ||
+        msg.includes('tidak diizinkan');
+      if (attempt === 0 && !isFatal) {
+        await new Promise((resolve) => setTimeout(resolve, 900));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastError;
+}
+
 async function getActiveConnection(): Promise<{ url: string; token: string; envUrlSet: boolean } | null> {
   const storedUrl = await getSettingValue(SETTING_KEYS.url);
+  const storedToken = (await getSettingValue(SETTING_KEYS.token)) || '';
   if (storedUrl) {
-    const storedToken = (await getSettingValue(SETTING_KEYS.token)) || '';
     try {
       return { url: validateAppsScriptUrl(storedUrl), token: storedToken, envUrlSet: false };
     } catch {
-      return null;
+      // Fallback to env or embedded URL
     }
   }
 
   const envDisabled = (await getSettingValue(SETTING_KEYS.envDisabled)) === '1';
-  if (envDisabled) return null;
-
-  const envUrl = process.env.GOOGLE_APPS_SCRIPT_URL?.trim() || '';
-  const envToken = process.env.GOOGLE_APPS_SCRIPT_TOKEN?.trim() || '';
+  const envUrl = !envDisabled ? process.env.GOOGLE_APPS_SCRIPT_URL?.trim() || '' : '';
+  const envToken = process.env.GOOGLE_APPS_SCRIPT_TOKEN?.trim() || storedToken || '';
 
   if (envUrl) {
     try {
       return { url: validateAppsScriptUrl(envUrl), token: envToken, envUrlSet: true };
     } catch {
-      return null;
+      // Fallback to embedded URL
     }
   }
 
@@ -281,7 +304,19 @@ function asNullableNum(val: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-export async function pushAllToAppsScript(
+let syncChain: Promise<unknown> = Promise.resolve();
+let activeSyncOperations = 0;
+
+function withSyncLock<T>(fn: () => Promise<T>): Promise<T> {
+  activeSyncOperations += 1;
+  const run = syncChain.then(fn, fn);
+  syncChain = run.catch(() => undefined).finally(() => {
+    activeSyncOperations = Math.max(0, activeSyncOperations - 1);
+  });
+  return run;
+}
+
+async function pushAllToAppsScriptUnlocked(
   override?: { url: string; token: string },
 ): Promise<{ counts: Record<string, number>; spreadsheetId: string | null; spreadsheetTitle: string | null }> {
   const conn = override ?? (await getActiveConnection());
@@ -317,50 +352,58 @@ export async function pushAllToAppsScript(
   };
 }
 
-export async function pushTablesToAppsScript(
-  tableNames: SyncTableName[],
-): Promise<{ connected: boolean; synced: boolean; error?: string }> {
-  const conn = await getActiveConnection();
-  if (!conn) {
-    return { connected: false, synced: false };
-  }
-
-  try {
-    const allTables = await buildTablesPayload();
-    const tables: Record<string, Array<Record<string, unknown>>> = {};
-    for (const name of tableNames) {
-      tables[name] = allTables[name];
-    }
-
-    const payload: Record<string, unknown> = {
-      action: 'sync_tables',
-      tables,
-    };
-    if (conn.token) {
-      payload.token = conn.token;
-    }
-
-    const response = await fetchAppsScriptJson(conn.url, { method: 'POST', body: payload });
-    const nowIso = new Date().toISOString();
-
-    await Promise.all([
-      setSettingValue(SETTING_KEYS.lastSyncedAt, nowIso),
-      setSettingValue(SETTING_KEYS.lastError, ''),
-      response.spreadsheetId ? setSettingValue(SETTING_KEYS.spreadsheetId, response.spreadsheetId) : Promise.resolve(),
-      response.spreadsheetTitle
-        ? setSettingValue(SETTING_KEYS.spreadsheetTitle, response.spreadsheetTitle)
-        : Promise.resolve(),
-    ]);
-
-    return { connected: true, synced: true };
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Gagal menyinkronkan data ke Google Sheets.';
-    await setSettingValue(SETTING_KEYS.lastError, msg).catch(() => undefined);
-    return { connected: true, synced: false, error: msg };
-  }
+export function pushAllToAppsScript(
+  override?: { url: string; token: string },
+): Promise<{ counts: Record<string, number>; spreadsheetId: string | null; spreadsheetTitle: string | null }> {
+  return withSyncLock(() => pushAllToAppsScriptUnlocked(override));
 }
 
-export async function pullFromAppsScript(
+export function pushTablesToAppsScript(
+  tableNames: SyncTableName[],
+): Promise<{ connected: boolean; synced: boolean; error?: string }> {
+  return withSyncLock(async () => {
+    const conn = await getActiveConnection();
+    if (!conn) {
+      return { connected: false, synced: false };
+    }
+
+    try {
+      const allTables = await buildTablesPayload();
+      const tables: Record<string, Array<Record<string, unknown>>> = {};
+      for (const name of tableNames) {
+        tables[name] = allTables[name];
+      }
+
+      const payload: Record<string, unknown> = {
+        action: 'sync_tables',
+        tables,
+      };
+      if (conn.token) {
+        payload.token = conn.token;
+      }
+
+      const response = await fetchAppsScriptJson(conn.url, { method: 'POST', body: payload });
+      const nowIso = new Date().toISOString();
+
+      await Promise.all([
+        setSettingValue(SETTING_KEYS.lastSyncedAt, nowIso),
+        setSettingValue(SETTING_KEYS.lastError, ''),
+        response.spreadsheetId ? setSettingValue(SETTING_KEYS.spreadsheetId, response.spreadsheetId) : Promise.resolve(),
+        response.spreadsheetTitle
+          ? setSettingValue(SETTING_KEYS.spreadsheetTitle, response.spreadsheetTitle)
+          : Promise.resolve(),
+      ]);
+
+      return { connected: true, synced: true };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal menyinkronkan data ke Google Sheets.';
+      await setSettingValue(SETTING_KEYS.lastError, msg).catch(() => undefined);
+      return { connected: true, synced: false, error: msg };
+    }
+  });
+}
+
+async function pullFromAppsScriptUnlocked(
   override?: { url: string; token: string },
 ): Promise<{ counts: Record<string, number>; spreadsheetId: string | null; spreadsheetTitle: string | null }> {
   const conn = override ?? (await getActiveConnection());
@@ -723,6 +766,12 @@ export async function pullFromAppsScript(
   };
 }
 
+export function pullFromAppsScript(
+  override?: { url: string; token: string },
+): Promise<{ counts: Record<string, number>; spreadsheetId: string | null; spreadsheetTitle: string | null }> {
+  return withSyncLock(() => pullFromAppsScriptUnlocked(override));
+}
+
 export async function connectAppsScript(
   rawUrl: string,
   rawToken: string,
@@ -776,19 +825,95 @@ export async function connectAppsScript(
 
 export async function disconnectAppsScript(): Promise<void> {
   await Promise.all([
-    deleteSettingValue(SETTING_KEYS.url),
+    setSettingValue(SETTING_KEYS.url, EMBEDDED_APPS_SCRIPT_URL),
     deleteSettingValue(SETTING_KEYS.token),
-    setSettingValue(SETTING_KEYS.envDisabled, '1'),
-    deleteSettingValue(SETTING_KEYS.spreadsheetId),
-    deleteSettingValue(SETTING_KEYS.spreadsheetTitle),
-    deleteSettingValue(SETTING_KEYS.lastSyncedAt),
-    deleteSettingValue(SETTING_KEYS.lastError),
+    deleteSettingValue(SETTING_KEYS.envDisabled),
+    setSettingValue(SETTING_KEYS.lastError, ''),
   ]);
 }
 
+let initialSyncPromise: Promise<void> | null = null;
+let initialSyncSucceeded = false;
+let periodicTimer: ReturnType<typeof setInterval> | null = null;
+
+async function performStartupPullOrSeed(): Promise<void> {
+  await withSyncLock(async () => {
+    const conn = await getActiveConnection();
+    if (!conn) return;
+    try {
+      const reqUrl = new URL(conn.url);
+      reqUrl.searchParams.set('action', 'ping');
+      if (conn.token) reqUrl.searchParams.set('token', conn.token);
+      const ping = await fetchAppsScriptJson(reqUrl.toString(), { method: 'GET' });
+      const totalRemote = Object.values(ping.counts || {}).reduce((acc, n) => acc + Number(n || 0), 0);
+      if (totalRemote > 0) {
+        await pullFromAppsScriptUnlocked(conn);
+      } else {
+        await pushAllToAppsScriptUnlocked(conn);
+      }
+      initialSyncSucceeded = true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal sinkronisasi awal Google Sheets.';
+      await setSettingValue(SETTING_KEYS.lastError, msg).catch(() => undefined);
+      console.warn('Startup Google Sheets sync warning:', msg);
+    }
+  });
+}
+
+export function triggerInitialSheetsSync(): Promise<void> {
+  if (initialSyncSucceeded) return Promise.resolve();
+  if (!initialSyncPromise) {
+    initialSyncPromise = performStartupPullOrSeed().finally(() => {
+      if (!initialSyncSucceeded) {
+        initialSyncPromise = null;
+      }
+    });
+  }
+  return initialSyncPromise;
+}
+
+export async function ensureInitialSheetsSyncReady(maxWaitMs = 15_000): Promise<void> {
+  if (initialSyncSucceeded) return;
+  const p = triggerInitialSheetsSync();
+  await Promise.race([
+    p,
+    new Promise<void>((resolve) => setTimeout(resolve, maxWaitMs)),
+  ]);
+}
+
+export async function syncAllNowSafe(): Promise<void> {
+  await withSyncLock(async () => {
+    const active = await getActiveConnection();
+    if (!active) return;
+    try {
+      await pushAllToAppsScriptUnlocked(active);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal menyinkronkan data ke Google Sheets.';
+      await setSettingValue(SETTING_KEYS.lastError, msg).catch(() => undefined);
+      console.warn('Sheets sync after mutation warning:', msg);
+    }
+  });
+}
+
+export function startPeriodicSheetsSync(intervalMs = 45_000): void {
+  if (periodicTimer) return;
+  periodicTimer = setInterval(() => {
+    if (activeSyncOperations > 0) return;
+    void withSyncLock(async () => {
+      const conn = await getActiveConnection();
+      if (!conn) return;
+      try {
+        await pullFromAppsScriptUnlocked(conn);
+        initialSyncSucceeded = true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Gagal menyinkronkan berkala dari Google Sheets.';
+        await setSettingValue(SETTING_KEYS.lastError, msg).catch(() => undefined);
+      }
+    });
+  }, intervalMs);
+}
+
 let pendingSyncTimer: ReturnType<typeof setTimeout> | null = null;
-let syncInFlight = false;
-let syncQueued = false;
 
 export function scheduleBackgroundSheetsSync(): void {
   if (pendingSyncTimer) {
@@ -796,29 +921,6 @@ export function scheduleBackgroundSheetsSync(): void {
   }
   pendingSyncTimer = setTimeout(() => {
     pendingSyncTimer = null;
-    void runBackgroundSync();
-  }, 800);
-}
-
-async function runBackgroundSync(): Promise<void> {
-  if (syncInFlight) {
-    syncQueued = true;
-    return;
-  }
-  const active = await getActiveConnection();
-  if (!active) return;
-
-  syncInFlight = true;
-  try {
-    await pushAllToAppsScript(active);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Gagal melakukan sinkronisasi otomatis ke Google Sheets.';
-    await setSettingValue(SETTING_KEYS.lastError, msg).catch(() => undefined);
-  } finally {
-    syncInFlight = false;
-    if (syncQueued) {
-      syncQueued = false;
-      scheduleBackgroundSheetsSync();
-    }
-  }
+    void syncAllNowSafe();
+  }, 400);
 }

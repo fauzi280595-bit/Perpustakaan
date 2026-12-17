@@ -1087,7 +1087,7 @@ function AppsScriptSyncCard({
         token,
         headers: authHeaders,
       });
-      setWebAppUrl('');
+      setWebAppUrl(res.status.appsScriptUrl || '');
       setApiToken('');
       setStatusData({ ok: true, status: res.status });
       setFeedback({ type: 'success', text: res.message });
@@ -1212,8 +1212,8 @@ function AppsScriptSyncCard({
                 }
               >
                 {isConnected
-                  ? `Terhubung via Apps Script${status.spreadsheetTitle ? ` (${status.spreadsheetTitle})` : ''}`
-                  : 'Belum terhubung (mode lokal aktif)'}
+                  ? `Sinkronisasi Permanen Aktif${status.spreadsheetTitle ? ` (${status.spreadsheetTitle})` : ''}`
+                  : 'Sinkronisasi Permanen Aktif'}
               </span>
             </p>
             {status.lastSyncedAt && (
@@ -1261,7 +1261,7 @@ function AppsScriptSyncCard({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 hover:bg-red-100 rounded-lg disabled:opacity-50"
               >
                 <Unlink className="w-3.5 h-3.5" />
-                Putuskan
+                Reset URL Bawaan
               </button>
             </div>
           )}
@@ -1346,21 +1346,21 @@ function AppsScriptSyncCard({
             ? 'Konfirmasi Kirim Semua Data ke Google Sheets'
             : confirmAction === 'pull'
               ? 'Konfirmasi Tarik Data dari Google Sheets'
-              : 'Konfirmasi Putuskan Koneksi Apps Script'
+              : 'Konfirmasi Reset ke URL Bawaan'
         }
         description={
           confirmAction === 'push'
             ? 'Tindakan ini akan menimpa isi seluruh tab di Google Spreadsheet dengan data terbaru dari aplikasi PustakaSekolah. Lanjutkan?'
             : confirmAction === 'pull'
               ? 'Tindakan ini akan memperbarui data lokal aplikasi dengan data terbaru dari Google Spreadsheet. Lanjutkan?'
-              : 'Putuskan koneksi Google Apps Script Web App URL dari aplikasi?'
+              : 'Kembalikan URL sinkronisasi ke URL Google Apps Script bawaan aplikasi? Koneksi database tetap aktif dan tersinkron.'
         }
         confirmLabel={
           confirmAction === 'push'
             ? 'Ya, Kirim Semua Data'
             : confirmAction === 'pull'
               ? 'Ya, Tarik Data'
-              : 'Ya, Putuskan'
+              : 'Ya, Reset URL Bawaan'
         }
         variant={confirmAction === 'disconnect' ? 'danger' : 'warning'}
         busy={busy}

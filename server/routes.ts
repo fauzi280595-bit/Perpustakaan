@@ -47,28 +47,42 @@ import {
   sendManualFineReminder,
 } from './emailService.ts';
 import { sheetsRouter } from './appsScriptRoutes.ts';
-import { pushTablesToAppsScript, scheduleBackgroundSheetsSync } from './appsScriptSync.ts';
+import { ensureInitialSheetsSyncReady, pushTablesToAppsScript, syncAllNowSafe } from './appsScriptSync.ts';
 import { reportsRouter } from './reportRoutes.ts';
 
 export const apiRouter = Router();
 
 apiRouter.use((req: Request, res: Response, next: NextFunction) => {
-  const mutating = req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH' || req.method === 'DELETE';
-  const reqPath = req.path || '';
-  const skipSync =
-    (reqPath.startsWith('/auth') && reqPath !== '/auth/setup') ||
-    reqPath.startsWith('/accounts') ||
-    reqPath.startsWith('/sheets') ||
-    reqPath.startsWith('/reports') ||
-    reqPath.startsWith('/backup/export');
-  if (mutating && !skipSync) {
-    res.on('finish', () => {
-      if (res.statusCode >= 200 && res.statusCode < 300) {
-        scheduleBackgroundSheetsSync();
+  void ensureInitialSheetsSyncReady().then(
+    () => {
+      const mutating = req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH' || req.method === 'DELETE';
+      const reqPath = req.path || '';
+      const skipSync =
+        (reqPath.startsWith('/auth') && reqPath !== '/auth/claim-super-admin') ||
+        reqPath.startsWith('/accounts') ||
+        reqPath.startsWith('/sheets') ||
+        reqPath.startsWith('/reports') ||
+        reqPath.startsWith('/backup/export');
+
+      if (mutating && !skipSync) {
+        const originalJson = res.json.bind(res);
+        let responded = false;
+        res.json = ((body?: unknown) => {
+          if (responded) return res;
+          responded = true;
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            void syncAllNowSafe().finally(() => {
+              originalJson(body);
+            });
+            return res;
+          }
+          return originalJson(body);
+        }) as Response['json'];
       }
-    });
-  }
-  next();
+      next();
+    },
+    () => next(),
+  );
 });
 
 apiRouter.use('/sheets', sheetsRouter);

@@ -1,8 +1,7 @@
 import crypto from 'crypto';
 import { Router } from 'express';
 import type { NextFunction, Request, Response } from 'express';
-import { dbGet, dbRun, nowTimestamp } from './db.ts';
-import { hashPassword, hashToken, requireAuth, requireSuperAdmin, verifyPassword } from './auth.ts';
+import { hashToken, requireAuth, requireSuperAdmin, verifyPassword } from './auth.ts';
 import type { AuthenticatedRequest } from './auth.ts';
 import { GOOGLE_APPS_SCRIPT_CODE } from './appsScriptTemplate.ts';
 import {
@@ -15,57 +14,58 @@ import {
 
 export const sheetsRouter = Router();
 
-const FORM_PASSWORD_SETTING_KEY = 'apps_script_form_password_hash';
-const ACCESS_TTL_MS = 1000 * 60 * 60 * 2; // 2 hours in memory
-const unlockedTokens = new Map<string, { userId: number; expiresAt: number }>();
+const PERMANENT_DATABASE_FORM_PASSWORD_HASH =
+  'dedb317f1d8c02f5a54f02e1abf752f5:8921bd4b7efa2faa76c036502603aa7ad24663a90959ed4a8232566f6b017fa72d72cafe189a9fa1fc0c0a593ec091f96c8781936d0dfcb09bd031ad7a9a866a';
+const ACCESS_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours stateless HMAC token
+const FORM_TOKEN_SECRET = crypto
+  .createHash('sha256')
+  .update(PERMANENT_DATABASE_FORM_PASSWORD_HASH)
+  .digest();
+const revokedTokenHashes = new Set<string>();
 
-function pruneExpiredTokens(): void {
-  const now = Date.now();
-  for (const [key, entry] of unlockedTokens.entries()) {
-    if (entry.expiresAt <= now) {
-      unlockedTokens.delete(key);
-    }
-  }
-}
-
-function getEnvDatabaseFormPassword(): string | null {
-  const raw = process.env.DATABASE_FORM_PASSWORD?.trim();
-  return raw ? raw : null;
-}
-
-function verifyConstantTimeText(input: string, expected: string): boolean {
-  const a = crypto.createHash('sha256').update(input).digest();
-  const b = crypto.createHash('sha256').update(expected).digest();
-  return crypto.timingSafeEqual(a, b);
-}
-
-async function getStoredDatabaseFormPasswordHash(): Promise<string | null> {
-  const row = await dbGet<{ value: string }>('SELECT value FROM settings WHERE key = ?', [FORM_PASSWORD_SETTING_KEY]);
-  const val = row?.value?.trim();
-  return val ? val : null;
+function signAccessPayload(payload: string): string {
+  return crypto.createHmac('sha256', FORM_TOKEN_SECRET).update(payload).digest('hex');
 }
 
 function issueAccessToken(userId: number): string {
-  pruneExpiredTokens();
-  const raw = crypto.randomBytes(32).toString('hex');
-  unlockedTokens.set(hashToken(raw), {
-    userId,
-    expiresAt: Date.now() + ACCESS_TTL_MS,
-  });
-  return raw;
+  const expiresAt = Date.now() + ACCESS_TTL_MS;
+  const nonce = crypto.randomBytes(16).toString('hex');
+  const payload = `${userId}.${expiresAt}.${nonce}`;
+  const signature = signAccessPayload(payload);
+  return `${payload}.${signature}`;
 }
 
 function getValidAccessEntry(req: AuthenticatedRequest): string | null {
   const header = req.headers['x-sheets-access-token'];
   const raw = typeof header === 'string' ? header.trim() : '';
   if (!raw || !req.user) return null;
+
   const tokenHash = hashToken(raw);
-  const entry = unlockedTokens.get(tokenHash);
-  if (!entry) return null;
-  if (entry.expiresAt <= Date.now() || entry.userId !== req.user.id) {
-    unlockedTokens.delete(tokenHash);
+  if (revokedTokenHashes.has(tokenHash)) return null;
+
+  const parts = raw.split('.');
+  if (parts.length !== 4) return null;
+
+  const [userIdStr, expiresAtStr, nonce, signature] = parts;
+  if (!userIdStr || !expiresAtStr || !nonce || !signature) return null;
+
+  const userId = Number(userIdStr);
+  const expiresAt = Number(expiresAtStr);
+  if (!Number.isInteger(userId) || userId !== req.user.id) return null;
+  if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) return null;
+
+  const payload = `${userIdStr}.${expiresAtStr}.${nonce}`;
+  const expectedSig = signAccessPayload(payload);
+  if (signature.length !== expectedSig.length || !/^[0-9a-f]+$/i.test(signature)) {
     return null;
   }
+
+  const sigBuf = Buffer.from(signature, 'hex');
+  const expectedBuf = Buffer.from(expectedSig, 'hex');
+  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+    return null;
+  }
+
   return tokenHash;
 }
 
@@ -97,13 +97,11 @@ sheetsRouter.use(requireAuth, requireSuperAdmin);
 sheetsRouter.get(
   '/access/status',
   wrap(async (req, res) => {
-    const envPassword = getEnvDatabaseFormPassword();
-    const storedHash = envPassword ? null : await getStoredDatabaseFormPasswordHash();
     const unlocked = Boolean(getValidAccessEntry(req));
     res.json({
       ok: true,
-      needsSetup: !envPassword && !storedHash,
-      envConfigured: Boolean(envPassword),
+      needsSetup: false,
+      envConfigured: false,
       unlocked,
     });
   }),
@@ -111,37 +109,9 @@ sheetsRouter.get(
 
 sheetsRouter.post(
   '/access/setup',
-  wrap(async (req, res) => {
-    const envPassword = getEnvDatabaseFormPassword();
-    if (envPassword) {
-      res.status(409).json({ error: 'Password Form Database sudah diatur melalui Secrets / Environment.' });
-      return;
-    }
-
-    const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    if (password.trim().length < 4) {
-      res.status(400).json({ error: 'Password minimal 4 karakter.' });
-      return;
-    }
-
-    const ts = nowTimestamp();
-    const result = await dbRun(
-      `INSERT INTO settings (key, value, updated_at)
-       VALUES (?, ?, ?)
-       ON CONFLICT(key) DO NOTHING`,
-      [FORM_PASSWORD_SETTING_KEY, hashPassword(password), ts],
-    );
-
-    if (result.changes === 0) {
-      res.status(409).json({ error: 'Password Form Database sudah dibuat sebelumnya.' });
-      return;
-    }
-
-    const accessToken = req.user ? issueAccessToken(req.user.id) : '';
-    res.status(201).json({
-      ok: true,
-      accessToken,
-      message: 'Password Form Database berhasil disimpan dan form dibuka.',
+  wrap(async (_req, res) => {
+    res.status(409).json({
+      error: 'Password Form Database sudah ditetapkan secara permanen.',
     });
   }),
 );
@@ -155,20 +125,7 @@ sheetsRouter.post(
       return;
     }
 
-    const envPassword = getEnvDatabaseFormPassword();
-    let valid = false;
-
-    if (envPassword) {
-      valid = verifyConstantTimeText(password, envPassword);
-    } else {
-      const storedHash = await getStoredDatabaseFormPasswordHash();
-      if (!storedHash) {
-        res.status(400).json({ error: 'Password Form Database belum diatur. Silakan buat password terlebih dahulu.' });
-        return;
-      }
-      valid = verifyPassword(password, storedHash);
-    }
-
+    const valid = verifyPassword(password, PERMANENT_DATABASE_FORM_PASSWORD_HASH);
     if (!valid) {
       res.status(401).json({ error: 'Password Form Database salah.' });
       return;
@@ -188,7 +145,10 @@ sheetsRouter.post(
   wrap(async (req, res) => {
     const tokenHash = getValidAccessEntry(req);
     if (tokenHash) {
-      unlockedTokens.delete(tokenHash);
+      if (revokedTokenHashes.size >= 500) {
+        revokedTokenHashes.clear();
+      }
+      revokedTokenHashes.add(tokenHash);
     }
     res.json({ ok: true });
   }),
@@ -259,7 +219,7 @@ sheetsRouter.delete(
     res.json({
       ok: true,
       status,
-      message: 'Koneksi Google Apps Script berhasil diputuskan.',
+      message: 'URL sinkronisasi dikembalikan ke URL database bawaan aplikasi (tetap tersambung).',
     });
   }),
 );
