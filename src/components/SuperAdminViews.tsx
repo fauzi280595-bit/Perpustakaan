@@ -8,6 +8,7 @@ import {
   Download,
   ExternalLink,
   FileSpreadsheet,
+  Info,
   KeyRound,
   Lock,
   Plus,
@@ -603,9 +604,9 @@ export function BackupRestoreView({ token }: { token: string }) {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">Backup & Import Semua Data</h2>
+        <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">Backup &amp; Import Semua Data</h2>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-          Menu khusus Super Admin untuk mencadangkan seluruh data perpustakaan dan memulihkannya kembali.
+          Menu khusus Super Admin untuk mencadangkan data, memulihkan backup, dan memantau sinkronisasi permanen database Google Sheets.
         </p>
       </div>
 
@@ -918,43 +919,90 @@ function DatabaseFormCard({ token }: { token: string }) {
           </button>
         </form>
       ) : (
-        <form onSubmit={handleUnlock} className="p-6 max-w-md space-y-4">
-          <div className="flex items-start gap-3 p-3.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60">
-            <Lock className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
-            <div className="text-xs text-amber-900 dark:text-amber-200 space-y-1">
-              <p className="font-semibold">Akses Form Database Dilindungi Password</p>
-              <p className="text-amber-800/90 dark:text-amber-300/90">
-                Masukkan password untuk membuka pengaturan Web App URL Google Apps Script, kode Code.gs, dan sinkronisasi database.
-              </p>
+        <div className="p-6 grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+          <form onSubmit={handleUnlock} className="space-y-4">
+            <div className="flex items-start gap-3 p-3.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60">
+              <Lock className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div className="text-xs text-amber-900 dark:text-amber-200 space-y-1">
+                <p className="font-semibold">Akses Form Database Dilindungi Password</p>
+                <p className="text-amber-800/90 dark:text-amber-300/90">
+                  Masukkan password untuk membuka pengaturan Web App URL Google Apps Script, kode Code.gs, dan kontrol sinkronisasi manual.
+                </p>
+              </div>
             </div>
-          </div>
 
-          {error && (
-            <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 text-xs text-red-700 dark:text-red-400">
-              {error}
+            {error && (
+              <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 text-xs text-red-700 dark:text-red-400">
+                {error}
+              </div>
+            )}
+
+            <div className="space-y-1">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">Password Form Database</label>
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Masukkan password"
+                className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg"
+              />
             </div>
-          )}
+            <button
+              type="submit"
+              disabled={submitting || !password}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-lg"
+            >
+              <Unlock className="w-3.5 h-3.5" />
+              {submitting ? 'Memverifikasi...' : 'Buka Form Database'}
+            </button>
+          </form>
 
-          <div className="space-y-1">
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">Password Form Database</label>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Masukkan password"
-              className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg"
-            />
+          <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3 text-xs">
+            <div className="flex items-start gap-2.5">
+              <Info className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-semibold text-slate-900 dark:text-slate-100">
+                  Keterangan Sinkronisasi Database
+                </p>
+                <p className="text-slate-600 dark:text-slate-300">
+                  Status:{' '}
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                    {accessStatus?.syncSummary?.connected
+                      ? `Sinkronisasi Permanen Aktif${accessStatus.syncSummary.spreadsheetTitle ? ` (${accessStatus.syncSummary.spreadsheetTitle})` : ''}`
+                      : 'Sinkronisasi Permanen Aktif'}
+                  </span>
+                </p>
+                {accessStatus?.syncSummary?.lastSyncedAt && (
+                  <p className="text-slate-500 dark:text-slate-400">
+                    Sinkronisasi terakhir:{' '}
+                    {new Date(accessStatus.syncSummary.lastSyncedAt).toLocaleString('id-ID')}
+                  </p>
+                )}
+                {accessStatus?.syncSummary?.lastError && (
+                  <p className="text-red-600 dark:text-red-400">
+                    Catatan terakhir: {accessStatus.syncSummary.lastError}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <ul className="space-y-2 text-slate-600 dark:text-slate-300 leading-relaxed border-t border-slate-200 dark:border-slate-700 pt-3">
+              <li>
+                <strong className="text-slate-800 dark:text-slate-100">1. Sinkronisasi Otomatis Real-Time:</strong>{' '}
+                Setiap perubahan data (buku, anggota, peminjaman, pengembalian, denda, kunjungan, akun petugas, dan pengaturan) langsung dikirim ke Google Sheets sebelum proses selesai agar tetap aman saat aplikasi dipublish.
+              </li>
+              <li>
+                <strong className="text-slate-800 dark:text-slate-100">2. Sinkronisasi Awal &amp; Berkala:</strong>{' '}
+                Saat aplikasi pertama kali aktif kembali, data ditarik otomatis dari Google Sheets dan diperbarui secara berkala setiap <strong>45 detik</strong>.
+              </li>
+              <li>
+                <strong className="text-slate-800 dark:text-slate-100">3. Kontrol Sinkronisasi Manual:</strong>{' '}
+                Buka Form Database dengan password untuk mengganti URL Web App, menyalin <span className="font-mono">Code.gs</span>, atau menjalankan <em>Tarik dari Sheets</em> dan <em>Kirim Semua ke Sheets</em>.
+              </li>
+            </ul>
           </div>
-          <button
-            type="submit"
-            disabled={submitting || !password}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-lg"
-          >
-            <Unlock className="w-3.5 h-3.5" />
-            {submitting ? 'Memverifikasi...' : 'Buka Form Database'}
-          </button>
-        </form>
+        </div>
       )}
     </div>
   );
@@ -1326,6 +1374,27 @@ function AppsScriptSyncCard({
         >
           {busy ? 'Mengirim...' : 'Hubungkan & Kirim Semua Data'}
         </button>
+      </div>
+
+      <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+        <div className="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-100">
+          <Info className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          <span>Keterangan Sinkronisasi Database</span>
+        </div>
+        <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1.5 list-disc pl-5">
+          <li>
+            <strong>Sinkronisasi Otomatis:</strong> Setiap perubahan data langsung tersinkron ke Google Sheets sebelum respons selesai, ditambah penarikan data saat server aktif dan sinkronisasi berkala setiap 45 detik.
+          </li>
+          <li>
+            <strong>Tarik dari Sheets:</strong> Memperbarui database aplikasi dengan data terbaru yang ada di Google Spreadsheet.
+          </li>
+          <li>
+            <strong>Kirim Semua ke Sheets:</strong> Mengirim dan menimpa seluruh tab di Google Spreadsheet dengan data terbaru dari aplikasi.
+          </li>
+          <li>
+            <strong>Hubungkan &amp; Reset URL Bawaan:</strong> Mengubah URL Web App Apps Script kapan saja atau mengembalikannya ke URL bawaan aplikasi tanpa memutus koneksi database.
+          </li>
+        </ul>
       </div>
 
       {showCode && scriptCode && (

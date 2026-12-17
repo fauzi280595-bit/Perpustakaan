@@ -98,11 +98,18 @@ sheetsRouter.get(
   '/access/status',
   wrap(async (req, res) => {
     const unlocked = Boolean(getValidAccessEntry(req));
+    const status = await getAppsScriptStatus();
     res.json({
       ok: true,
       needsSetup: false,
       envConfigured: false,
       unlocked,
+      syncSummary: {
+        connected: status.connected,
+        spreadsheetTitle: status.spreadsheetTitle,
+        lastSyncedAt: status.lastSyncedAt,
+        lastError: status.lastError,
+      },
     });
   }),
 );

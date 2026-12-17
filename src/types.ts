@@ -409,6 +409,12 @@ export interface DatabaseFormAccessStatus {
   needsSetup: boolean;
   envConfigured: boolean;
   unlocked: boolean;
+  syncSummary?: {
+    connected: boolean;
+    spreadsheetTitle: string | null;
+    lastSyncedAt: string | null;
+    lastError: string | null;
+  };
 }
 
 export interface LoanReportDailyRow {
