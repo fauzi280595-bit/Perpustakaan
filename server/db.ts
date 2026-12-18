@@ -1,4 +1,5 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { Pool, types as pgTypes } from 'pg';
 import type { PoolClient } from 'pg';
@@ -123,11 +124,11 @@ function getOrCreatePgPool(): Pool {
 async function getOrCreateSqliteDb(): Promise<SqliteDatabaseLike> {
   if (sqliteDb) return sqliteDb;
 
-  const dataDir = process.env.VERCEL ? '/tmp/pustaka-data' : path.resolve(process.cwd(), 'data');
+  const dataDir = process.env.VERCEL ? '/tmp/pustaka-data' : path.join(os.tmpdir(), 'pustaka-cache');
   if (!fs.existsSync(dataDir)) {
     fs.mkdirSync(dataDir, { recursive: true });
   }
-  const dbPath = path.join(dataDir, 'library.db');
+  const dbPath = path.join(dataDir, 'cache.db');
   const mod = await import('better-sqlite3');
   const BetterSqlite3 = mod.default;
   const instance = new BetterSqlite3(dbPath);
@@ -730,37 +731,7 @@ export async function initializeDatabase(): Promise<void> {
     );
   }
 
-  const appsScriptDisabledRow = await dbGet<{ value: string }>(
-    "SELECT value FROM settings WHERE key = 'apps_script_env_disabled'",
-  );
-  if (appsScriptDisabledRow?.value !== '1') {
-    const embeddedUrl =
-      'https://script.google.com/macros/s/AKfycbw6WCSUuhVSqcV5167TRQ9OohFt3M8fMdG7ju0u_L7c1a4fZvFDIFAmUt7mpDpOFXV-/exec';
-    await dbRun(
-      "INSERT INTO settings (key, value, updated_at) VALUES ('apps_script_url', ?, ?) ON CONFLICT (key) DO NOTHING",
-      [embeddedUrl, now],
-    );
-  }
-
-  const seedFlagRow = await dbGet<{ value: string }>(
-    "SELECT value FROM settings WHERE key = 'initial_seed_completed'",
-  );
-  const countRow = await dbGet<{ count: number }>('SELECT COUNT(*) AS count FROM categories');
-  const categoryCount = Number(countRow?.count ?? 0);
-
-  if (categoryCount > 0 && seedFlagRow?.value !== '1') {
-    await dbRun(
-      "INSERT INTO settings (key, value, updated_at) VALUES ('initial_seed_completed', '1', ?) ON CONFLICT (key) DO UPDATE SET value = '1'",
-      [now],
-    );
-  } else if (categoryCount === 0 && seedFlagRow?.value !== '1') {
-    await seedDemoLibraryData();
-    await ensureTrackingColumnsAndBackfill();
-    await dbRun(
-      "INSERT INTO settings (key, value, updated_at) VALUES ('initial_seed_completed', '1', ?) ON CONFLICT (key) DO UPDATE SET value = '1'",
-      [now],
-    );
-  }
+  await ensureTrackingColumnsAndBackfill();
 }
 
 export async function ensureDbInitialized(): Promise<void> {

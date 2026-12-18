@@ -4,7 +4,7 @@ Aplikasi manajemen perpustakaan sekolah (**PustakaSekolah**) dengan katalog publ
 
 ## Database
 
-Aplikasi menggunakan **database bawaan lokal (SQLite)** di `data/library.db` sehingga langsung berjalan tanpa memerlukan konfigurasi Google Sheets, Google Apps Script, ataupun Supabase.
+Aplikasi menyimpan dan menyinkronkan seluruh data langsung ke **Google Sheets** melalui Web App **Google Apps Script** (URL tertanam di `server/appsScriptSync.ts`). Runtime server hanya memakai cache sementara selama aplikasi berjalan agar query tetap cepat, atau PostgreSQL jika `DATABASE_URL` / `POSTGRES_URL` dikonfigurasi.
 
 ## Menjalankan Secara Lokal
 

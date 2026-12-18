@@ -16,7 +16,7 @@ export const SYNC_TABLES = [
 export type SyncTableName = (typeof SYNC_TABLES)[number];
 
 export const EMBEDDED_APPS_SCRIPT_URL =
-  'https://script.google.com/macros/s/AKfycbw6WCSUuhVSqcV5167TRQ9OohFt3M8fMdG7ju0u_L7c1a4fZvFDIFAmUt7mpDpOFXV-/exec';
+  'https://script.google.com/macros/s/AKfycbyC65t8Gu_QdCn7TOXf_ELAasYDKLwoCcM4XNEkdnj3XuGU1yt0pQ4RNbeCajY95ljyOQ/exec';
 
 const SETTING_KEYS = {
   url: 'apps_script_url',

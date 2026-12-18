@@ -1,21 +1,23 @@
 export const GOOGLE_APPS_SCRIPT_CODE = `/**
  * ============================================================
  * PustakaSekolah - Google Apps Script Web App (Database Sync)
+ * Versi Terbaru (Sinkronisasi Permanen & Tab users Lengkap)
  * ============================================================
  *
- * Cara Pasang:
- * 1. Buka Google Spreadsheet Anda.
+ * Cara Pasang / Update:
+ * 1. Buka Google Spreadsheet Anda (mis. "perpusnew").
  * 2. Klik menu: Ekstensi (Extensions) -> Apps Script.
  * 3. Hapus semua kode lama di file Code.gs, lalu tempel seluruh kode ini.
  * 4. (Opsional) Jika ingin proteksi token, isi konstanta API_TOKEN di bawah
  *    (harus sama dengan API Token di aplikasi PustakaSekolah).
  * 5. Klik Simpan (ikon disket / Ctrl+S).
- * 6. Klik "Terapkan" (Deploy) -> "Deployment baru" (New deployment).
- * 7. Pilih jenis: "Aplikasi web" (Web app).
+ * 6. Untuk pertama kali: Klik "Terapkan" (Deploy) -> "Deployment baru" (New deployment).
+ *    Untuk update: Klik "Terapkan" -> "Kelola deployment" -> ikon Pensil (Edit)
+ *    -> Versi: "Versi baru" (New version) -> "Terapkan" (Deploy).
+ *    - Jenis: "Aplikasi web" (Web app)
  *    - Jalankan sebagai (Execute as): Saya (Me)
  *    - Yang memiliki akses (Who has access): Siapa saja (Anyone)
- * 8. Klik "Terapkan" (Deploy), beri izin akses jika diminta,
- *    lalu salin URL Web App yang berakhiran "/exec" ke aplikasi PustakaSekolah.
+ * 7. Salin URL Web App yang berakhiran "/exec" ke aplikasi PustakaSekolah.
  */
 
 // Kosongkan string ini jika tidak memakai API Token rahasia
@@ -34,6 +36,7 @@ var TABLE_SCHEMAS = {
     'publish_year', 'cover_url', 'category_id', 'rack_id',
     'stock_total', 'stock_available', 'created_at', 'updated_at'
   ],
+  // Catatan: kolom "email" pada tabel members menyimpan data "Kelas"
   members: [
     'id', 'uuid', 'member_code', 'name', 'email', 'phone',
     'address', 'birth_date', 'gender', 'created_at', 'updated_at'
@@ -65,6 +68,40 @@ var PRIMARY_KEYS = {
   settings: 'key'
 };
 
+// Kolom yang harus selalu diformat teks biasa ('@') agar angka nol di depan
+// (mis. nomor HP) dan format tanggal ISO tidak diubah otomatis oleh Google Sheets.
+var TEXT_COLUMNS = {
+  uuid: true,
+  key: true,
+  value: true,
+  isbn: true,
+  member_code: true,
+  email: true,
+  phone: true,
+  loan_code: true,
+  visit_code: true,
+  visitor_identifier: true,
+  birth_date: true,
+  loan_date: true,
+  due_date: true,
+  visit_date: true,
+  returned_at: true,
+  fine_paid_at: true,
+  check_in_at: true,
+  check_out_at: true,
+  sent_at: true,
+  created_at: true,
+  updated_at: true,
+  password_hash: true
+};
+
+var DATE_ONLY_COLUMNS = {
+  birth_date: true,
+  loan_date: true,
+  due_date: true,
+  visit_date: true
+};
+
 function getPrimaryKey_(tableName) {
   return PRIMARY_KEYS[tableName] || 'id';
 }
@@ -86,6 +123,12 @@ function jsonResponse_(payload) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
+function styleHeaderRow_(sheet, colCount) {
+  var headerRange = sheet.getRange(1, 1, 1, colCount);
+  headerRange.setFontWeight('bold');
+  sheet.setFrozenRows(1);
+}
+
 function getOrCreateSheet_(ss, tableName) {
   var headers = TABLE_SCHEMAS[tableName];
   if (!headers) {
@@ -95,12 +138,10 @@ function getOrCreateSheet_(ss, tableName) {
   if (!sheet) {
     sheet = ss.insertSheet(tableName);
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
-    sheet.setFrozenRows(1);
-    sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold');
+    styleHeaderRow_(sheet, headers.length);
   } else if (sheet.getLastRow() === 0) {
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
-    sheet.setFrozenRows(1);
-    sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold');
+    styleHeaderRow_(sheet, headers.length);
   }
   return sheet;
 }
@@ -112,12 +153,35 @@ function ensureAllSheets_(ss) {
   }
 }
 
-function serializeCell_(val) {
+function serializeCell_(val, colName, tz) {
   if (val === null || val === undefined) return '';
   if (val instanceof Date) {
+    if (DATE_ONLY_COLUMNS[colName]) {
+      return Utilities.formatDate(val, tz || 'UTC', 'yyyy-MM-dd');
+    }
     return Utilities.formatDate(val, 'UTC', 'yyyy-MM-dd HH:mm:ss');
   }
   return val;
+}
+
+function normalizeWriteValue_(val, colName) {
+  if (val === null || val === undefined) return '';
+  if (typeof val === 'object') return JSON.stringify(val);
+  if (TEXT_COLUMNS[colName]) {
+    var str = String(val);
+    // Hindari Google Sheets mengubah formula atau menghilangkan angka 0 di depan
+    return str === '' ? '' : str;
+  }
+  return val;
+}
+
+function applyTextColumnFormats_(sheet, headers, rowCount) {
+  if (rowCount <= 1) return;
+  for (var c = 0; c < headers.length; c++) {
+    if (TEXT_COLUMNS[headers[c]]) {
+      sheet.getRange(2, c + 1, rowCount - 1, 1).setNumberFormat('@');
+    }
+  }
 }
 
 function readTable_(ss, tableName) {
@@ -130,6 +194,7 @@ function readTable_(ss, tableName) {
   var lastCol = Math.max(sheet.getLastColumn(), headers.length);
   if (lastRow <= 1) return [];
 
+  var tz = ss.getSpreadsheetTimeZone() || 'UTC';
   var raw = sheet.getRange(1, 1, lastRow, lastCol).getValues();
   var sheetHeaders = raw[0].map(function(h) { return String(h || '').trim(); });
   var rows = [];
@@ -141,7 +206,7 @@ function readTable_(ss, tableName) {
     for (var c = 0; c < sheetHeaders.length; c++) {
       var colName = sheetHeaders[c];
       if (!colName) continue;
-      var val = serializeCell_(rowArr[c]);
+      var val = serializeCell_(rowArr[c], colName, tz);
       if (val !== '') hasData = true;
       obj[colName] = val;
     }
@@ -169,21 +234,14 @@ function replaceTable_(ss, tableName, rows) {
     var outRow = [];
     for (var c = 0; c < headers.length; c++) {
       var key = headers[c];
-      var val = row[key];
-      if (val === null || val === undefined) {
-        outRow.push('');
-      } else if (typeof val === 'object') {
-        outRow.push(JSON.stringify(val));
-      } else {
-        outRow.push(val);
-      }
+      outRow.push(normalizeWriteValue_(row[key], key));
     }
     matrix.push(outRow);
   }
 
+  applyTextColumnFormats_(sheet, headers, matrix.length);
   sheet.getRange(1, 1, matrix.length, headers.length).setValues(matrix);
-  sheet.setFrozenRows(1);
-  sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold');
+  styleHeaderRow_(sheet, headers.length);
   return list.length;
 }
 
@@ -200,22 +258,27 @@ function upsertRow_(ss, tableName, rowData) {
   if (pkColIdx < 0) pkColIdx = 0;
 
   var values = headers.map(function(key) {
-    var val = rowData[key];
-    return val === null || val === undefined ? '' : val;
+    return normalizeWriteValue_(rowData[key], key);
   });
 
   if (lastRow > 1) {
     var pkRange = sheet.getRange(2, pkColIdx + 1, lastRow - 1, 1).getValues();
     for (var i = 0; i < pkRange.length; i++) {
       if (String(pkRange[i][0]) === pkVal) {
-        sheet.getRange(i + 2, 1, 1, headers.length).setValues([values]);
-        return { updated: true, row: i + 2 };
+        var targetRow = i + 2;
+        applyTextColumnFormats_(sheet, headers, targetRow);
+        sheet.getRange(targetRow, 1, 1, headers.length).setValues([values]);
+        return { updated: true, row: targetRow };
       }
     }
   }
 
-  sheet.appendRow(values);
-  return { inserted: true, row: sheet.getLastRow() };
+  var nextRow = sheet.getLastRow() + 1;
+  sheet.getRange(nextRow, 1, 1, headers.length).setNumberFormats([
+    headers.map(function(key) { return TEXT_COLUMNS[key] ? '@' : 'General'; })
+  ]);
+  sheet.getRange(nextRow, 1, 1, headers.length).setValues([values]);
+  return { inserted: true, row: nextRow };
 }
 
 function deleteRowByPk_(ss, tableName, pkValue) {
@@ -241,8 +304,18 @@ function deleteRowByPk_(ss, tableName, pkValue) {
 }
 
 /**
+ * Jalankan fungsi ini secara manual di editor Apps Script sekali saja (opsional)
+ * untuk langsung membuat seluruh 10 tab database termasuk tab "users".
+ */
+function setupDatabaseSheets() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  ensureAllSheets_(ss);
+  SpreadsheetApp.flush();
+}
+
+/**
  * Endpoint GET (JSON)
- * - ?action=ping           -> status & ringkasan jumlah baris per sheet
+ * - ?action=ping           -> status & ringkasan jumlah baris per sheet (termasuk users)
  * - ?action=all            -> seluruh tabel dalam satu JSON
  * - ?action=get&table=nama -> satu tabel tertentu
  */
@@ -320,15 +393,18 @@ function doGet(e) {
 /**
  * Endpoint POST (JSON) untuk sinkronisasi tulis dari aplikasi PustakaSekolah
  * Body JSON:
- * - { action: 'replace_all', tables: { categories: [...], books: [...], ... }, token?: '...' }
- * - { action: 'sync_tables', tables: { books: [...] }, token?: '...' }
+ * - { action: 'replace_all', tables: { users: [...], books: [...], ... }, token?: '...' }
+ * - { action: 'sync_tables', tables: { users: [...] }, token?: '...' }
  * - { action: 'upsert', table: 'books', row: { ... }, token?: '...' }
  * - { action: 'delete', table: 'books', id: 1, token?: '...' }
  */
 function doPost(e) {
   var lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  var locked = false;
   try {
+    lock.waitLock(25000);
+    locked = true;
+
     var bodyText = e && e.postData && e.postData.contents ? e.postData.contents : '{}';
     var body = JSON.parse(bodyText);
 
@@ -351,6 +427,7 @@ function doPost(e) {
         }
         updatedCounts[name] = replaceTable_(ss, name, tables[name] || []);
       }
+      SpreadsheetApp.flush();
       return jsonResponse_({
         ok: true,
         spreadsheetId: ss.getId(),
@@ -362,6 +439,7 @@ function doPost(e) {
 
     if (action === 'upsert') {
       var result = upsertRow_(ss, String(body.table || ''), body.row || {});
+      SpreadsheetApp.flush();
       return jsonResponse_({
         ok: true,
         spreadsheetId: ss.getId(),
@@ -372,6 +450,7 @@ function doPost(e) {
 
     if (action === 'delete') {
       var deleted = deleteRowByPk_(ss, String(body.table || ''), body.id);
+      SpreadsheetApp.flush();
       return jsonResponse_({
         ok: true,
         spreadsheetId: ss.getId(),
@@ -387,7 +466,9 @@ function doPost(e) {
       error: String(err && err.message ? err.message : err)
     });
   } finally {
-    lock.releaseLock();
+    if (locked) {
+      lock.releaseLock();
+    }
   }
 }
 `;
