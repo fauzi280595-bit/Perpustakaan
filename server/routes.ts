@@ -22,6 +22,7 @@ import {
   isValidCoverUrl,
   requireAuth,
   requireSuperAdmin,
+  revokeSessionToken,
   SYSTEM_SUPER_ADMIN_EMAIL,
   verifyPassword,
   verifySuperAdminCredential,
@@ -461,7 +462,8 @@ apiRouter.post(
   requireAuth,
   wrapAsync(async (req: AuthenticatedRequest, res: Response) => {
     if (req.sessionTokenHash) {
-      await dbRun('DELETE FROM sessions WHERE token_hash = ?', [req.sessionTokenHash]);
+      revokeSessionToken(req.sessionTokenHash);
+      await dbRun('DELETE FROM sessions WHERE token_hash = ?', [req.sessionTokenHash]).catch(() => undefined);
     }
     res.json({ ok: true });
   }),

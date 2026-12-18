@@ -834,24 +834,22 @@ export async function disconnectAppsScript(): Promise<void> {
 
 let initialSyncPromise: Promise<void> | null = null;
 let initialSyncSucceeded = false;
+let lastSuccessfulPullMs = 0;
 let periodicTimer: ReturnType<typeof setInterval> | null = null;
+const SERVERLESS_REFRESH_INTERVAL_MS = 30_000;
 
 async function performStartupPullOrSeed(): Promise<void> {
   await withSyncLock(async () => {
     const conn = await getActiveConnection();
     if (!conn) return;
     try {
-      const reqUrl = new URL(conn.url);
-      reqUrl.searchParams.set('action', 'ping');
-      if (conn.token) reqUrl.searchParams.set('token', conn.token);
-      const ping = await fetchAppsScriptJson(reqUrl.toString(), { method: 'GET' });
-      const totalRemote = Object.values(ping.counts || {}).reduce((acc, n) => acc + Number(n || 0), 0);
-      if (totalRemote > 0) {
-        await pullFromAppsScriptUnlocked(conn);
-      } else {
+      const pulled = await pullFromAppsScriptUnlocked(conn);
+      const totalPulled = Object.values(pulled.counts || {}).reduce((acc, n) => acc + Number(n || 0), 0);
+      if (totalPulled === 0) {
         await pushAllToAppsScriptUnlocked(conn);
       }
       initialSyncSucceeded = true;
+      lastSuccessfulPullMs = Date.now();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Gagal sinkronisasi awal Google Sheets.';
       await setSettingValue(SETTING_KEYS.lastError, msg).catch(() => undefined);
@@ -873,7 +871,31 @@ export function triggerInitialSheetsSync(): Promise<void> {
 }
 
 export async function ensureInitialSheetsSyncReady(maxWaitMs = 15_000): Promise<void> {
-  if (initialSyncSucceeded) return;
+  if (initialSyncSucceeded) {
+    if (
+      process.env.VERCEL &&
+      activeSyncOperations === 0 &&
+      Date.now() - lastSuccessfulPullMs > SERVERLESS_REFRESH_INTERVAL_MS
+    ) {
+      lastSuccessfulPullMs = Date.now();
+      const refresh = withSyncLock(async () => {
+        const conn = await getActiveConnection();
+        if (!conn) return;
+        try {
+          await pullFromAppsScriptUnlocked(conn);
+          lastSuccessfulPullMs = Date.now();
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Gagal menyegarkan data dari Google Sheets.';
+          await setSettingValue(SETTING_KEYS.lastError, msg).catch(() => undefined);
+        }
+      });
+      await Promise.race([
+        refresh,
+        new Promise<void>((resolve) => setTimeout(resolve, maxWaitMs)),
+      ]);
+    }
+    return;
+  }
   const p = triggerInitialSheetsSync();
   await Promise.race([
     p,

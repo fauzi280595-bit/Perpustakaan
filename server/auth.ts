@@ -39,26 +39,114 @@ export function hashToken(rawToken: string): string {
   return crypto.createHash('sha256').update(rawToken).digest('hex');
 }
 
-export async function createSession(userId: number): Promise<string> {
-  const rawToken = crypto.randomBytes(32).toString('hex');
-  const tokenHash = hashToken(rawToken);
-  const expiresAt = new Date(Date.now() + 1000 * 60 * 60 * 24 * 7).toISOString();
-
-  await dbRun(
-    `
-    INSERT INTO sessions (token_hash, user_id, expires_at)
-    VALUES (?, ?, ?)
-  `,
-    [tokenHash, userId, expiresAt],
-  );
-
-  return rawToken;
-}
-
 export const SYSTEM_SUPER_ADMIN_EMAIL = 'j3je.prolinx@gmail.com';
 export const SYSTEM_SUPER_ADMIN_NAME = 'Super Admin Sistem';
 const SYSTEM_SUPER_ADMIN_PASSWORD_HASH =
   '83a9907fdff84561919ea2219232c69a:90534249fd5250744a4b38c27318a31944d4bfcee86777c2c62ff90582ec47f83b3895c90925a778c7b6f16759893e3abb77c4eb68d8c21e48ac2fdc9029fedc';
+
+const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
+const SESSION_SIGNING_SECRET = crypto
+  .createHash('sha256')
+  .update(process.env.SESSION_SECRET?.trim() || SYSTEM_SUPER_ADMIN_PASSWORD_HASH)
+  .digest();
+const revokedSessionHashes = new Set<string>();
+
+interface SignedSessionPayload {
+  uid: number;
+  email: string;
+  name: string;
+  role: 'super_admin' | 'admin';
+  exp: number;
+  nonce: string;
+}
+
+function signSessionPayload(encodedPayload: string): string {
+  return crypto.createHmac('sha256', SESSION_SIGNING_SECRET).update(encodedPayload).digest('hex');
+}
+
+export function revokeSessionToken(tokenHash: string): void {
+  if (!tokenHash) return;
+  if (revokedSessionHashes.size >= 1000) {
+    revokedSessionHashes.clear();
+  }
+  revokedSessionHashes.add(tokenHash);
+}
+
+function verifySignedSessionToken(rawToken: string): SignedSessionPayload | null {
+  const parts = rawToken.split('.');
+  if (parts.length !== 2) return null;
+  const [encodedPayload, signature] = parts;
+  if (!encodedPayload || !signature) return null;
+
+  const expectedSig = signSessionPayload(encodedPayload);
+  if (signature.length !== expectedSig.length || !/^[0-9a-f]+$/i.test(signature)) {
+    return null;
+  }
+
+  const sigBuf = Buffer.from(signature, 'hex');
+  const expectedBuf = Buffer.from(expectedSig, 'hex');
+  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8')) as Partial<SignedSessionPayload>;
+    if (
+      typeof parsed.uid !== 'number' ||
+      typeof parsed.email !== 'string' ||
+      !parsed.email.includes('@') ||
+      typeof parsed.name !== 'string' ||
+      (parsed.role !== 'super_admin' && parsed.role !== 'admin') ||
+      typeof parsed.exp !== 'number' ||
+      parsed.exp <= Date.now()
+    ) {
+      return null;
+    }
+    return parsed as SignedSessionPayload;
+  } catch {
+    return null;
+  }
+}
+
+export async function createSession(userId: number): Promise<string> {
+  const user = await dbGet<{
+    id: number;
+    name: string;
+    email: string;
+    role: 'super_admin' | 'admin';
+  }>('SELECT id, name, email, role FROM users WHERE id = ?', [userId]);
+
+  const expiresAtMs = Date.now() + SESSION_TTL_MS;
+  const expiresAt = new Date(expiresAtMs).toISOString();
+
+  let rawToken: string;
+  if (user) {
+    const payload: SignedSessionPayload = {
+      uid: user.id,
+      email: user.email.trim().toLowerCase(),
+      name: user.name,
+      role: user.role,
+      exp: expiresAtMs,
+      nonce: crypto.randomBytes(12).toString('hex'),
+    };
+    const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+    rawToken = `${encoded}.${signSessionPayload(encoded)}`;
+  } else {
+    rawToken = crypto.randomBytes(32).toString('hex');
+  }
+
+  const tokenHash = hashToken(rawToken);
+  await dbRun(
+    `
+    INSERT INTO sessions (token_hash, user_id, expires_at)
+    VALUES (?, ?, ?)
+    ON CONFLICT (token_hash) DO NOTHING
+  `,
+    [tokenHash, userId, expiresAt],
+  ).catch(() => undefined);
+
+  return rawToken;
+}
 
 export function verifySystemSuperAdminPassword(password: string): boolean {
   if (!password) return false;
@@ -141,6 +229,51 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
     }
 
     const tokenHash = hashToken(rawToken);
+    if (revokedSessionHashes.has(tokenHash)) {
+      res.status(401).json({ error: 'Sesi tidak ditemukan atau telah berakhir.' });
+      return;
+    }
+
+    const signed = verifySignedSessionToken(rawToken);
+    if (signed) {
+      let userRow = await dbGet<{
+        id: number;
+        name: string;
+        email: string;
+        role: 'super_admin' | 'admin';
+        is_active: number;
+      }>('SELECT id, name, email, role, is_active FROM users WHERE LOWER(email) = ?', [
+        signed.email.trim().toLowerCase(),
+      ]);
+
+      if (userRow) {
+        if (userRow.is_active !== 1) {
+          res.status(403).json({ error: 'Akun petugas ini sedang dinonaktifkan.' });
+          return;
+        }
+        req.user = {
+          id: userRow.id,
+          name: userRow.name,
+          email: userRow.email,
+          role: userRow.role,
+        };
+      } else if (signed.email.trim().toLowerCase() === SYSTEM_SUPER_ADMIN_EMAIL) {
+        const superAdmin = await ensureSystemSuperAdminUser();
+        req.user = superAdmin;
+      } else {
+        req.user = {
+          id: signed.uid,
+          name: signed.name,
+          email: signed.email,
+          role: signed.role,
+        };
+      }
+      req.sessionTokenHash = tokenHash;
+      next();
+      return;
+    }
+
+    // Legacy random token fallback
     const session = await dbGet<{
       token_hash: string;
       expires_at: string;
