@@ -390,18 +390,6 @@ export interface DatabaseDataSummary {
   admin_accounts: number;
 }
 
-export interface AppsScriptStatusResponse {
-  configured: boolean;
-  url: string;
-  connected: boolean;
-  spreadsheetName: string | null;
-  lastSyncAt: string | null;
-  lastSyncDirection: 'push' | 'pull' | 'ping' | null;
-  lastError: string | null;
-  remoteCounts: Record<string, number>;
-  initialSyncDone: boolean;
-}
-
 export interface LoanReportDailyRow {
   date: string;
   label: string;

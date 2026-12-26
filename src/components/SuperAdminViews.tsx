@@ -1,15 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  CheckCircle2,
-  CloudDownload,
-  CloudUpload,
   Database,
   Download,
   FileSpreadsheet,
   Lock,
   Plus,
-  RefreshCw,
   RotateCcw,
   ShieldAlert,
   Trash2,
@@ -17,7 +13,6 @@ import {
 } from 'lucide-react';
 import { apiRequest, downloadAuthenticatedFile, formatDateId, formatRupiah } from '../lib/api';
 import type {
-  AppsScriptStatusResponse,
   LibrarySettings,
   StaffAccount,
   UserRole,
@@ -683,184 +678,6 @@ export function BackupRestoreView({ token }: { token: string }) {
         </div>
       </div>
 
-      <AppsScriptSyncCard token={token} />
-    </div>
-  );
-}
-
-function AppsScriptSyncCard({ token }: { token: string }) {
-  const [status, setStatus] = useState<AppsScriptStatusResponse | null>(null);
-  const [busyAction, setBusyAction] = useState<'ping' | 'push' | 'pull' | null>(null);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-
-  const loadStatus = async () => {
-    try {
-      const res = await apiRequest<AppsScriptStatusResponse>('/api/sheets/status', { token });
-      setStatus(res);
-    } catch {
-      // ignore initial status fetch error
-    }
-  };
-
-  useEffect(() => {
-    loadStatus();
-  }, [token]);
-
-  const handleAction = async (action: 'ping' | 'push' | 'pull') => {
-    setBusyAction(action);
-    setFeedback(null);
-    try {
-      if (action === 'ping') {
-        const res = await apiRequest<AppsScriptStatusResponse>('/api/sheets/ping', { method: 'POST', token });
-        setStatus(res);
-        setFeedback({
-          type: 'success',
-          text: `Terhubung ke Google Spreadsheet "${res.spreadsheetName || 'dbperpus'}".`,
-        });
-      } else if (action === 'push') {
-        const res = await apiRequest<{ updated: Record<string, number>; status: AppsScriptStatusResponse }>(
-          '/api/sheets/push',
-          { method: 'POST', token },
-        );
-        setStatus(res.status);
-        const total = Object.values(res.updated || {}).reduce((a, b) => a + Number(b || 0), 0);
-        setFeedback({
-          type: 'success',
-          text: `Sinkronisasi kirim (Push) selesai. Total ${total} baris berhasil dikirim ke Spreadsheet.`,
-        });
-      } else {
-        const res = await apiRequest<{ pulled: Record<string, number>; status: AppsScriptStatusResponse }>(
-          '/api/sheets/pull',
-          { method: 'POST', token },
-        );
-        setStatus(res.status);
-        const total = Object.values(res.pulled || {}).reduce((a, b) => a + Number(b || 0), 0);
-        setFeedback({
-          type: 'success',
-          text: `Sinkronisasi tarik (Pull) selesai. Total ${total} baris berhasil dimuat dari Spreadsheet.`,
-        });
-      }
-    } catch (err: unknown) {
-      setFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Gagal menyinkronkan dengan Google Spreadsheet.',
-      });
-      await loadStatus();
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const countEntries = status?.remoteCounts ? Object.entries(status.remoteCounts) : [];
-  const totalRemote = countEntries.reduce((sum, [, v]) => sum + Number(v || 0), 0);
-
-  return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
-          <div>
-            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Sinkronisasi Database Google Spreadsheet
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Perubahan data aplikasi otomatis dikirim ke Google Spreadsheet{status?.spreadsheetName ? ` (${status.spreadsheetName})` : ''}.
-            </p>
-          </div>
-        </div>
-        <span
-          className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-md w-fit ${
-            status?.connected
-              ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-              : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
-          }`}
-        >
-          <CheckCircle2 className="w-3.5 h-3.5" />
-          {status?.connected ? 'Terhubung' : 'Belum Terverifikasi'}
-        </span>
-      </div>
-
-      {status?.url && (
-        <div className="text-[11px] font-mono text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 break-all">
-          {status.url}
-        </div>
-      )}
-
-      {status?.lastError && (
-        <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 text-xs text-red-700 dark:text-red-400">
-          Kendala terakhir: {status.lastError}
-        </div>
-      )}
-
-      {feedback && (
-        <div
-          className={`p-3 rounded-lg border text-xs ${
-            feedback.type === 'success'
-              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
-              : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900/50 text-red-700 dark:text-red-400'
-          }`}
-        >
-          {feedback.text}
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-400">
-        <span>
-          Total baris di Spreadsheet: <strong className="text-slate-900 dark:text-slate-100 tabular-nums">{totalRemote}</strong>
-        </span>
-        {status?.lastSyncAt && (
-          <span>
-            Sinkron terakhir ({status.lastSyncDirection || 'sync'}):{' '}
-            <strong className="text-slate-900 dark:text-slate-100 tabular-nums">
-              {new Date(status.lastSyncAt).toLocaleString('id-ID')}
-            </strong>
-          </span>
-        )}
-      </div>
-
-      {countEntries.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2">
-          {countEntries.map(([table, count]) => (
-            <div
-              key={table}
-              className="px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800"
-            >
-              <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">{table}</p>
-              <p className="text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">{count}</p>
-            </div>
-          ))}
-        </div>
-      )}
-
-      <div className="flex flex-wrap gap-2.5 pt-1">
-        <button
-          type="button"
-          disabled={Boolean(busyAction)}
-          onClick={() => handleAction('ping')}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 disabled:opacity-50 rounded-lg"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${busyAction === 'ping' ? 'animate-spin' : ''}`} />
-          {busyAction === 'ping' ? 'Memeriksa...' : 'Cek Koneksi'}
-        </button>
-        <button
-          type="button"
-          disabled={Boolean(busyAction)}
-          onClick={() => handleAction('push')}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-lg"
-        >
-          <CloudUpload className="w-3.5 h-3.5" />
-          {busyAction === 'push' ? 'Mengirim...' : 'Kirim ke Spreadsheet'}
-        </button>
-        <button
-          type="button"
-          disabled={Boolean(busyAction)}
-          onClick={() => handleAction('pull')}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-lg"
-        >
-          <CloudDownload className="w-3.5 h-3.5" />
-          {busyAction === 'pull' ? 'Menarik...' : 'Tarik dari Spreadsheet'}
-        </button>
-      </div>
     </div>
   );
 }
