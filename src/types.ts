@@ -391,30 +391,15 @@ export interface DatabaseDataSummary {
 }
 
 export interface AppsScriptStatusResponse {
-  ok: boolean;
-  status: {
-    connected: boolean;
-    appsScriptUrl: string | null;
-    envAppsScriptUrlSet: boolean;
-    hasToken: boolean;
-    spreadsheetId: string | null;
-    spreadsheetTitle: string | null;
-    lastSyncedAt: string | null;
-    lastError: string | null;
-  };
-}
-
-export interface DatabaseFormAccessStatus {
-  ok: boolean;
-  needsSetup: boolean;
-  envConfigured: boolean;
-  unlocked: boolean;
-  syncSummary?: {
-    connected: boolean;
-    spreadsheetTitle: string | null;
-    lastSyncedAt: string | null;
-    lastError: string | null;
-  };
+  configured: boolean;
+  url: string;
+  connected: boolean;
+  spreadsheetName: string | null;
+  lastSyncAt: string | null;
+  lastSyncDirection: 'push' | 'pull' | 'ping' | null;
+  lastError: string | null;
+  remoteCounts: Record<string, number>;
+  initialSyncDone: boolean;
 }
 
 export interface LoanReportDailyRow {

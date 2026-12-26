@@ -1,21 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Check,
-  Code2,
-  Copy,
+  CheckCircle2,
+  CloudDownload,
+  CloudUpload,
   Database,
   Download,
-  ExternalLink,
   FileSpreadsheet,
-  Info,
   Lock,
   Plus,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
   Trash2,
-  Unlink,
   Upload,
 } from 'lucide-react';
 import { apiRequest, downloadAuthenticatedFile, formatDateId, formatRupiah } from '../lib/api';
@@ -60,10 +57,7 @@ export function AccountsView({ token, currentUserId }: { token: string; currentU
     setSuccess(null);
     setSubmitting(true);
     try {
-      const res = await apiRequest<{
-        account: StaffAccount;
-        sheetsSync?: { connected: boolean; synced: boolean; error?: string };
-      }>('/api/accounts', {
+      await apiRequest<{ account: StaffAccount }>('/api/accounts', {
         method: 'POST',
         token,
         body: { name, email, password, role },
@@ -72,13 +66,7 @@ export function AccountsView({ token, currentUserId }: { token: string; currentU
       setEmail('');
       setPassword('');
       setRole('admin');
-      if (res.sheetsSync?.connected && !res.sheetsSync.synced) {
-        setError(`Akun tersimpan di aplikasi, namun gagal menyinkronkan ke Google Sheets: ${res.sheetsSync.error || 'Kesalahan koneksi.'}`);
-      } else if (res.sheetsSync?.synced) {
-        setSuccess('Akun petugas baru berhasil dibuat dan langsung tersimpan ke Google Sheets (tab users).');
-      } else {
-        setSuccess('Akun petugas baru berhasil dibuat.');
-      }
+      setSuccess('Akun petugas baru berhasil dibuat.');
       await loadAccounts();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Gagal membuat akun.');
@@ -103,29 +91,18 @@ export function AccountsView({ token, currentUserId }: { token: string; currentU
     setError(null);
     try {
       if (confirmAction.type === 'toggle') {
-        const res = await apiRequest<{ sheetsSync?: { connected: boolean; synced: boolean; error?: string } }>(
-          `/api/accounts/${confirmAction.account.id}`,
-          {
-            method: 'PATCH',
-            token,
-            body: { is_active: confirmAction.account.is_active !== 1 },
-          },
-        );
-        if (res.sheetsSync?.connected && !res.sheetsSync.synced) {
-          setError(`Status diubah, namun gagal menyinkronkan ke Google Sheets: ${res.sheetsSync.error || 'Kesalahan koneksi.'}`);
-        } else if (res.sheetsSync?.synced) {
-          setSuccess('Status akun diperbarui dan disinkronkan ke Google Sheets.');
-        }
+        await apiRequest(`/api/accounts/${confirmAction.account.id}`, {
+          method: 'PATCH',
+          token,
+          body: { is_active: confirmAction.account.is_active !== 1 },
+        });
+        setSuccess('Status akun berhasil diperbarui.');
       } else {
-        const res = await apiRequest<{ sheetsSync?: { connected: boolean; synced: boolean; error?: string } }>(
-          `/api/accounts/${confirmAction.account.id}`,
-          { method: 'DELETE', token },
-        );
-        if (res.sheetsSync?.connected && !res.sheetsSync.synced) {
-          setError(`Akun dihapus, namun gagal menyinkronkan ke Google Sheets: ${res.sheetsSync.error || 'Kesalahan koneksi.'}`);
-        } else if (res.sheetsSync?.synced) {
-          setSuccess('Akun berhasil dihapus dan disinkronkan ke Google Sheets.');
-        }
+        await apiRequest(`/api/accounts/${confirmAction.account.id}`, {
+          method: 'DELETE',
+          token,
+        });
+        setSuccess('Akun berhasil dihapus.');
       }
       setConfirmAction(null);
       await loadAccounts();
@@ -603,7 +580,7 @@ export function BackupRestoreView({ token }: { token: string }) {
       <div>
         <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">Backup &amp; Import Semua Data</h2>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-          Menu khusus Super Admin untuk mencadangkan data, memulihkan backup, dan memantau sinkronisasi permanen database Google Sheets.
+          Menu khusus Super Admin untuk mencadangkan seluruh data perpustakaan dan memulihkannya kembali.
         </p>
       </div>
 
@@ -706,64 +683,22 @@ export function BackupRestoreView({ token }: { token: string }) {
         </div>
       </div>
 
-      <DatabaseFormCard token={token} />
-    </div>
-  );
-}
-
-function DatabaseFormCard({ token }: { token: string }) {
-  return (
-    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-      <div className="px-6 py-4 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400">
-            <Database className="w-4 h-4" />
-          </div>
-          <div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">Form Database</h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Sinkronisasi Google Sheets (Google Apps Script Web App)
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <div className="p-6">
-        <AppsScriptSyncCard token={token} />
-      </div>
+      <AppsScriptSyncCard token={token} />
     </div>
   );
 }
 
 function AppsScriptSyncCard({ token }: { token: string }) {
-  const [statusData, setStatusData] = useState<AppsScriptStatusResponse | null>(null);
-  const [webAppUrl, setWebAppUrl] = useState('');
-  const [apiToken, setApiToken] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [loadingStatus, setLoadingStatus] = useState(true);
+  const [status, setStatus] = useState<AppsScriptStatusResponse | null>(null);
+  const [busyAction, setBusyAction] = useState<'ping' | 'push' | 'pull' | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [scriptCode, setScriptCode] = useState<string | null>(null);
-  const [showCode, setShowCode] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [confirmAction, setConfirmAction] = useState<'push' | 'pull' | 'disconnect' | null>(null);
 
   const loadStatus = async () => {
-    setLoadingStatus(true);
     try {
-      const res = await apiRequest<AppsScriptStatusResponse>('/api/sheets/status', {
-        token,
-      });
-      setStatusData(res);
-      if (res.status.appsScriptUrl) {
-        setWebAppUrl(res.status.appsScriptUrl);
-      }
-    } catch (err: unknown) {
-      setFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Gagal memuat status koneksi Google Sheets.',
-      });
-    } finally {
-      setLoadingStatus(false);
+      const res = await apiRequest<AppsScriptStatusResponse>('/api/sheets/status', { token });
+      setStatus(res);
+    } catch {
+      // ignore initial status fetch error
     }
   };
 
@@ -771,250 +706,95 @@ function AppsScriptSyncCard({ token }: { token: string }) {
     loadStatus();
   }, [token]);
 
-  const handleConnect = async (pushNow: boolean) => {
-    setBusy(true);
+  const handleAction = async (action: 'ping' | 'push' | 'pull') => {
+    setBusyAction(action);
     setFeedback(null);
     try {
-      const res = await apiRequest<{
-        ok: boolean;
-        message: string;
-        status: AppsScriptStatusResponse['status'];
-      }>('/api/sheets/connect-apps-script', {
-        method: 'POST',
-        token,
-        body: { webAppUrl: webAppUrl.trim(), apiToken: apiToken.trim(), pushNow },
-      });
-      setFeedback({ type: 'success', text: res.message });
-      setApiToken('');
-      setStatusData({ ok: true, status: res.status });
-      if (res.status.appsScriptUrl) setWebAppUrl(res.status.appsScriptUrl);
-    } catch (err: unknown) {
-      setFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Gagal menghubungkan URL Google Apps Script.',
-      });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleSync = async (direction: 'pull' | 'push') => {
-    setBusy(true);
-    setFeedback(null);
-    try {
-      const res = await apiRequest<{
-        ok: boolean;
-        message: string;
-        status: AppsScriptStatusResponse['status'];
-      }>('/api/sheets/sync', {
-        method: 'POST',
-        token,
-        body: { direction },
-      });
-      setFeedback({ type: 'success', text: res.message });
-      setStatusData({ ok: true, status: res.status });
-    } catch (err: unknown) {
-      setFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Sinkronisasi Google Sheets gagal.',
-      });
-    } finally {
-      setBusy(false);
-      setConfirmAction(null);
-    }
-  };
-
-  const handleDisconnect = async () => {
-    setBusy(true);
-    setFeedback(null);
-    try {
-      const res = await apiRequest<{
-        ok: boolean;
-        message: string;
-        status: AppsScriptStatusResponse['status'];
-      }>('/api/sheets/connect-apps-script', {
-        method: 'DELETE',
-        token,
-      });
-      setWebAppUrl(res.status.appsScriptUrl || '');
-      setApiToken('');
-      setStatusData({ ok: true, status: res.status });
-      setFeedback({ type: 'success', text: res.message });
-    } catch (err: unknown) {
-      setFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Gagal memutuskan koneksi Apps Script.',
-      });
-    } finally {
-      setBusy(false);
-      setConfirmAction(null);
-    }
-  };
-
-  const handleToggleCode = async () => {
-    if (showCode) {
-      setShowCode(false);
-      return;
-    }
-    if (!scriptCode) {
-      try {
-        const res = await apiRequest<{ code: string }>('/api/sheets/apps-script-code', {
-          token,
-        });
-        setScriptCode(res.code);
-      } catch (err: unknown) {
+      if (action === 'ping') {
+        const res = await apiRequest<AppsScriptStatusResponse>('/api/sheets/ping', { method: 'POST', token });
+        setStatus(res);
         setFeedback({
-          type: 'error',
-          text: err instanceof Error ? err.message : 'Gagal memuat kode Google Apps Script.',
+          type: 'success',
+          text: `Terhubung ke Google Spreadsheet "${res.spreadsheetName || 'dbperpus'}".`,
         });
-        return;
+      } else if (action === 'push') {
+        const res = await apiRequest<{ updated: Record<string, number>; status: AppsScriptStatusResponse }>(
+          '/api/sheets/push',
+          { method: 'POST', token },
+        );
+        setStatus(res.status);
+        const total = Object.values(res.updated || {}).reduce((a, b) => a + Number(b || 0), 0);
+        setFeedback({
+          type: 'success',
+          text: `Sinkronisasi kirim (Push) selesai. Total ${total} baris berhasil dikirim ke Spreadsheet.`,
+        });
+      } else {
+        const res = await apiRequest<{ pulled: Record<string, number>; status: AppsScriptStatusResponse }>(
+          '/api/sheets/pull',
+          { method: 'POST', token },
+        );
+        setStatus(res.status);
+        const total = Object.values(res.pulled || {}).reduce((a, b) => a + Number(b || 0), 0);
+        setFeedback({
+          type: 'success',
+          text: `Sinkronisasi tarik (Pull) selesai. Total ${total} baris berhasil dimuat dari Spreadsheet.`,
+        });
       }
+    } catch (err: unknown) {
+      setFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Gagal menyinkronkan dengan Google Spreadsheet.',
+      });
+      await loadStatus();
+    } finally {
+      setBusyAction(null);
     }
-    setShowCode(true);
   };
 
-  const handleCopyCode = async () => {
-    try {
-      let code = scriptCode;
-      if (!code) {
-        const res = await apiRequest<{ code: string }>('/api/sheets/apps-script-code', {
-          token,
-        });
-        code = res.code;
-        setScriptCode(code);
-      }
-      await navigator.clipboard.writeText(code);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setFeedback({ type: 'error', text: 'Gagal menyalin kode ke clipboard. Silakan buka dan salin manual.' });
-    }
-  };
-
-  const status = statusData?.status;
-  const isConnected = Boolean(status?.connected && status.appsScriptUrl);
-  const spreadsheetUrl = status?.spreadsheetId
-    ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(status.spreadsheetId)}/edit`
-    : null;
+  const countEntries = status?.remoteCounts ? Object.entries(status.remoteCounts) : [];
+  const totalRemote = countEntries.reduce((sum, [, v]) => sum + Number(v || 0), 0);
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2.5">
-            <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
+    <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <FileSpreadsheet className="w-5 h-5 text-emerald-600" />
+          <div>
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Sinkronisasi Google Sheets (Google Apps Script Web App)
+              Sinkronisasi Database Google Spreadsheet
             </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Perubahan data aplikasi otomatis dikirim ke Google Spreadsheet{status?.spreadsheetName ? ` (${status.spreadsheetName})` : ''}.
+            </p>
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-            Hubungkan langsung ke Google Sheets menggunakan URL Web App Google Apps Script (<span className="font-mono">doGet / doPost</span>) untuk sinkronisasi dua arah otomatis.
-          </p>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {spreadsheetUrl && (
-            <a
-              href={spreadsheetUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 rounded-lg whitespace-nowrap"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              Buka Spreadsheet
-            </a>
-          )}
-          <button
-            type="button"
-            onClick={handleToggleCode}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/50 rounded-lg whitespace-nowrap"
-          >
-            <Code2 className="w-3.5 h-3.5" />
-            {showCode ? 'Sembunyikan Code.gs' : 'Lihat Code.gs'}
-          </button>
-          <button
-            type="button"
-            onClick={handleCopyCode}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg whitespace-nowrap"
-          >
-            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            {copied ? 'Tersalin!' : 'Salin Code.gs'}
-          </button>
-        </div>
+        <span
+          className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-md w-fit ${
+            status?.connected
+              ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+              : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+          }`}
+        >
+          <CheckCircle2 className="w-3.5 h-3.5" />
+          {status?.connected ? 'Terhubung' : 'Belum Terverifikasi'}
+        </span>
       </div>
 
-      {!loadingStatus && status && (
-        <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="space-y-0.5">
-            <p className="font-semibold text-slate-800 dark:text-slate-100">
-              Status:{' '}
-              <span
-                className={
-                  isConnected
-                    ? 'text-emerald-700 dark:text-emerald-400'
-                    : 'text-amber-700 dark:text-amber-400'
-                }
-              >
-                {isConnected
-                  ? `Sinkronisasi Permanen Aktif${status.spreadsheetTitle ? ` (${status.spreadsheetTitle})` : ''}`
-                  : 'Sinkronisasi Permanen Aktif'}
-              </span>
-            </p>
-            {status.lastSyncedAt && (
-              <p className="text-slate-500 dark:text-slate-400">
-                Sinkronisasi terakhir: {new Date(status.lastSyncedAt).toLocaleString('id-ID')}
-              </p>
-            )}
-            {status.lastError && (
-              <p className="text-red-600 dark:text-red-400">{status.lastError}</p>
-            )}
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Sumber penyimpanan URL:{' '}
-              <span className="font-mono">
-                {status.envAppsScriptUrlSet
-                  ? 'Environment Variable / Secrets (GOOGLE_APPS_SCRIPT_URL)'
-                  : 'Database aplikasi (settings → apps_script_url)'}
-              </span>
-            </p>
-          </div>
+      {status?.url && (
+        <div className="text-[11px] font-mono text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 break-all">
+          {status.url}
+        </div>
+      )}
 
-          {isConnected && (
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setConfirmAction('pull')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} />
-                Tarik dari Sheets
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setConfirmAction('push')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg disabled:opacity-50"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                Kirim Semua ke Sheets
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setConfirmAction('disconnect')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 hover:bg-red-100 rounded-lg disabled:opacity-50"
-              >
-                <Unlink className="w-3.5 h-3.5" />
-                Reset URL Bawaan
-              </button>
-            </div>
-          )}
+      {status?.lastError && (
+        <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 text-xs text-red-700 dark:text-red-400">
+          Kendala terakhir: {status.lastError}
         </div>
       )}
 
       {feedback && (
         <div
-          className={`p-3.5 rounded-lg border text-xs ${
+          className={`p-3 rounded-lg border text-xs ${
             feedback.type === 'success'
               ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
               : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900/50 text-red-700 dark:text-red-400'
@@ -1024,122 +804,63 @@ function AppsScriptSyncCard({ token }: { token: string }) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="md:col-span-2 space-y-1">
-          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-            Web App URL Google Apps Script (berakhiran /exec)
-          </label>
-          <input
-            type="url"
-            value={webAppUrl}
-            onChange={(e) => setWebAppUrl(e.target.value)}
-            disabled={busy}
-            placeholder="https://script.google.com/macros/s/AKfycb.../exec"
-            className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg disabled:opacity-60"
-          />
-        </div>
-        <div className="space-y-1">
-          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-            API Token Rahasia (Opsional)
-          </label>
-          <input
-            type="password"
-            value={apiToken}
-            onChange={(e) => setApiToken(e.target.value)}
-            disabled={busy}
-            placeholder="Kosongkan jika API_TOKEN kosong"
-            className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg disabled:opacity-60"
-          />
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-400">
+        <span>
+          Total baris di Spreadsheet: <strong className="text-slate-900 dark:text-slate-100 tabular-nums">{totalRemote}</strong>
+        </span>
+        {status?.lastSyncAt && (
+          <span>
+            Sinkron terakhir ({status.lastSyncDirection || 'sync'}):{' '}
+            <strong className="text-slate-900 dark:text-slate-100 tabular-nums">
+              {new Date(status.lastSyncAt).toLocaleString('id-ID')}
+            </strong>
+          </span>
+        )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          disabled={busy || !webAppUrl.trim()}
-          onClick={() => handleConnect(false)}
-          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 rounded-lg"
-        >
-          {busy ? 'Menghubungkan...' : 'Hubungkan & Sinkronkan'}
-        </button>
-        <button
-          type="button"
-          disabled={busy || !webAppUrl.trim()}
-          onClick={() => handleConnect(true)}
-          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-lg"
-        >
-          {busy ? 'Mengirim...' : 'Hubungkan & Kirim Semua Data'}
-        </button>
-      </div>
-
-      <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-        <div className="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-100">
-          <Info className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-          <span>Keterangan Sinkronisasi Database</span>
-        </div>
-        <ul className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1.5 list-disc pl-5">
-          <li>
-            <strong>Sinkronisasi Otomatis:</strong> Setiap perubahan data langsung tersinkron ke Google Sheets sebelum respons selesai, ditambah penarikan data saat server aktif dan sinkronisasi berkala setiap 45 detik.
-          </li>
-          <li>
-            <strong>Tarik dari Sheets:</strong> Memperbarui database aplikasi dengan data terbaru yang ada di Google Spreadsheet.
-          </li>
-          <li>
-            <strong>Kirim Semua ke Sheets:</strong> Mengirim dan menimpa seluruh tab di Google Spreadsheet dengan data terbaru dari aplikasi.
-          </li>
-          <li>
-            <strong>Hubungkan &amp; Reset URL Bawaan:</strong> Mengubah URL Web App Apps Script kapan saja atau mengembalikannya ke URL bawaan aplikasi tanpa memutus koneksi database.
-          </li>
-        </ul>
-      </div>
-
-      {showCode && scriptCode && (
-        <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-          <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
-            Tempel ke Google Spreadsheet → <strong>Ekstensi → Apps Script → Code.gs</strong> → <strong>Terapkan (Deploy) → Aplikasi Web (Who has access: Anyone)</strong>
-          </p>
-          <pre className="p-4 rounded-lg bg-slate-950 text-slate-100 text-[11px] font-mono overflow-auto max-h-96 border border-slate-800">
-            {scriptCode}
-          </pre>
+      {countEntries.length > 0 && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2">
+          {countEntries.map(([table, count]) => (
+            <div
+              key={table}
+              className="px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800"
+            >
+              <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">{table}</p>
+              <p className="text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">{count}</p>
+            </div>
+          ))}
         </div>
       )}
 
-      <ConfirmDialog
-        isOpen={Boolean(confirmAction)}
-        title={
-          confirmAction === 'push'
-            ? 'Konfirmasi Kirim Semua Data ke Google Sheets'
-            : confirmAction === 'pull'
-              ? 'Konfirmasi Tarik Data dari Google Sheets'
-              : 'Konfirmasi Reset ke URL Bawaan'
-        }
-        description={
-          confirmAction === 'push'
-            ? 'Tindakan ini akan menimpa isi seluruh tab di Google Spreadsheet dengan data terbaru dari aplikasi PustakaSekolah. Lanjutkan?'
-            : confirmAction === 'pull'
-              ? 'Tindakan ini akan memperbarui data lokal aplikasi dengan data terbaru dari Google Spreadsheet. Lanjutkan?'
-              : 'Kembalikan URL sinkronisasi ke URL Google Apps Script bawaan aplikasi? Koneksi database tetap aktif dan tersinkron.'
-        }
-        confirmLabel={
-          confirmAction === 'push'
-            ? 'Ya, Kirim Semua Data'
-            : confirmAction === 'pull'
-              ? 'Ya, Tarik Data'
-              : 'Ya, Reset URL Bawaan'
-        }
-        variant={confirmAction === 'disconnect' ? 'danger' : 'warning'}
-        busy={busy}
-        onConfirm={() => {
-          if (confirmAction === 'push') {
-            handleSync('push');
-          } else if (confirmAction === 'pull') {
-            handleSync('pull');
-          } else if (confirmAction === 'disconnect') {
-            handleDisconnect();
-          }
-        }}
-        onCancel={() => !busy && setConfirmAction(null)}
-      />
+      <div className="flex flex-wrap gap-2.5 pt-1">
+        <button
+          type="button"
+          disabled={Boolean(busyAction)}
+          onClick={() => handleAction('ping')}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 disabled:opacity-50 rounded-lg"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${busyAction === 'ping' ? 'animate-spin' : ''}`} />
+          {busyAction === 'ping' ? 'Memeriksa...' : 'Cek Koneksi'}
+        </button>
+        <button
+          type="button"
+          disabled={Boolean(busyAction)}
+          onClick={() => handleAction('push')}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 rounded-lg"
+        >
+          <CloudUpload className="w-3.5 h-3.5" />
+          {busyAction === 'push' ? 'Mengirim...' : 'Kirim ke Spreadsheet'}
+        </button>
+        <button
+          type="button"
+          disabled={Boolean(busyAction)}
+          onClick={() => handleAction('pull')}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-lg"
+        >
+          <CloudDownload className="w-3.5 h-3.5" />
+          {busyAction === 'pull' ? 'Menarik...' : 'Tarik dari Spreadsheet'}
+        </button>
+      </div>
     </div>
   );
 }

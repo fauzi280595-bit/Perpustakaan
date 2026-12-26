@@ -2,7 +2,7 @@ import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import { ensureDbInitialized } from '../server/db.ts';
 import { ensureSystemSuperAdminUser } from '../server/auth.ts';
-import { ensureInitialSheetsSyncReady, triggerInitialSheetsSync } from '../server/appsScriptSync.ts';
+import { ensureInitialSheetsSyncReady } from '../server/appsScriptSync.ts';
 import { apiRouter } from '../server/routes.ts';
 
 const app = express();
@@ -15,24 +15,23 @@ async function ensureAppReady(): Promise<void> {
     readyPromise = (async () => {
       await ensureDbInitialized();
       await ensureSystemSuperAdminUser();
-      void triggerInitialSheetsSync();
     })().catch((err) => {
       readyPromise = null;
       throw err;
     });
   }
-  return readyPromise;
+  await readyPromise;
+  await ensureInitialSheetsSyncReady();
 }
 
 app.use(async (_req: Request, res: Response, next: NextFunction) => {
   try {
     await ensureAppReady();
-    await ensureInitialSheetsSyncReady();
     next();
   } catch (err) {
     console.error('Database initialization error:', err);
     res.status(500).json({
-      error: 'Gagal menghubungkan ke database Google Sheets. Silakan muat ulang halaman.',
+      error: 'Gagal menginisialisasi database aplikasi.',
     });
   }
 });

@@ -1,5 +1,4 @@
 import fs from 'fs';
-import os from 'os';
 import path from 'path';
 import { Pool, types as pgTypes } from 'pg';
 import type { PoolClient } from 'pg';
@@ -124,11 +123,11 @@ function getOrCreatePgPool(): Pool {
 async function getOrCreateSqliteDb(): Promise<SqliteDatabaseLike> {
   if (sqliteDb) return sqliteDb;
 
-  const dataDir = process.env.VERCEL ? '/tmp/pustaka-data' : path.join(os.tmpdir(), 'pustaka-cache');
+  const dataDir = process.env.VERCEL ? '/tmp/pustaka-data' : path.resolve(process.cwd(), 'data');
   if (!fs.existsSync(dataDir)) {
     fs.mkdirSync(dataDir, { recursive: true });
   }
-  const dbPath = path.join(dataDir, 'cache.db');
+  const dbPath = path.join(dataDir, 'library.db');
   const mod = await import('better-sqlite3');
   const BetterSqlite3 = mod.default;
   const instance = new BetterSqlite3(dbPath);
@@ -732,6 +731,26 @@ export async function initializeDatabase(): Promise<void> {
   }
 
   await ensureTrackingColumnsAndBackfill();
+
+  const seedFlagRow = await dbGet<{ value: string }>(
+    "SELECT value FROM settings WHERE key = 'initial_seed_completed'",
+  );
+  const countRow = await dbGet<{ count: number }>('SELECT COUNT(*) AS count FROM categories');
+  const categoryCount = Number(countRow?.count ?? 0);
+
+  if (categoryCount > 0 && seedFlagRow?.value !== '1') {
+    await dbRun(
+      "INSERT INTO settings (key, value, updated_at) VALUES ('initial_seed_completed', '1', ?) ON CONFLICT (key) DO UPDATE SET value = '1'",
+      [now],
+    );
+  } else if (categoryCount === 0 && seedFlagRow?.value !== '1') {
+    await seedDemoLibraryData();
+    await ensureTrackingColumnsAndBackfill();
+    await dbRun(
+      "INSERT INTO settings (key, value, updated_at) VALUES ('initial_seed_completed', '1', ?) ON CONFLICT (key) DO UPDATE SET value = '1'",
+      [now],
+    );
+  }
 }
 
 export async function ensureDbInitialized(): Promise<void> {

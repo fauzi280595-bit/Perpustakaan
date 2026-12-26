@@ -47,47 +47,43 @@ import {
   runAutomaticOverdueAndFineNotifications,
   sendManualFineReminder,
 } from './emailService.ts';
-import { sheetsRouter } from './appsScriptRoutes.ts';
-import { ensureInitialSheetsSyncReady, pushTablesToAppsScript, syncAllNowSafe } from './appsScriptSync.ts';
 import { reportsRouter } from './reportRoutes.ts';
+import { sheetsRouter } from './appsScriptRoutes.ts';
+import { pushTablesToAppsScript, resolveAffectedTablesForRequest } from './appsScriptSync.ts';
 
 export const apiRouter = Router();
 
-apiRouter.use((req: Request, res: Response, next: NextFunction) => {
-  void ensureInitialSheetsSyncReady().then(
-    () => {
-      const mutating = req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH' || req.method === 'DELETE';
-      const reqPath = req.path || '';
-      const skipSync =
-        (reqPath.startsWith('/auth') && reqPath !== '/auth/claim-super-admin') ||
-        reqPath.startsWith('/accounts') ||
-        reqPath.startsWith('/sheets') ||
-        reqPath.startsWith('/reports') ||
-        reqPath.startsWith('/backup/export');
-
-      if (mutating && !skipSync) {
-        const originalJson = res.json.bind(res);
-        let responded = false;
-        res.json = ((body?: unknown) => {
-          if (responded) return res;
-          responded = true;
-          if (res.statusCode >= 200 && res.statusCode < 300) {
-            void syncAllNowSafe().finally(() => {
-              originalJson(body);
-            });
-            return res;
-          }
-          return originalJson(body);
-        }) as Response['json'];
-      }
-      next();
-    },
-    () => next(),
-  );
-});
-
-apiRouter.use('/sheets', sheetsRouter);
 apiRouter.use('/reports', reportsRouter);
+apiRouter.use('/sheets', sheetsRouter);
+
+// Automatically push modified tables to Google Spreadsheet after successful writes.
+apiRouter.use((req: Request, res: Response, next: NextFunction) => {
+  const affectedTables = resolveAffectedTablesForRequest(req.method, req.path);
+  if (affectedTables.length === 0) {
+    next();
+    return;
+  }
+
+  const originalJson = res.json.bind(res);
+  let synced = false;
+  res.json = (body?: unknown): Response => {
+    if (!synced && res.statusCode >= 200 && res.statusCode < 400) {
+      synced = true;
+      const syncPromise = pushTablesToAppsScript(affectedTables).catch((err) => {
+        console.warn('[SheetsSync] Auto-push failed:', err instanceof Error ? err.message : err);
+      });
+      if (process.env.VERCEL) {
+        syncPromise.finally(() => {
+          originalJson(body);
+        });
+        return res;
+      }
+    }
+    return originalJson(body);
+  };
+
+  next();
+});
 
 function wrapAsync(
   handler: (req: AuthenticatedRequest, res: Response, next: NextFunction) => Promise<void>,
@@ -1852,8 +1848,7 @@ apiRouter.post(
       const created = await dbGet('SELECT id, name, email, role, is_active, created_at FROM users WHERE id = ?', [
         insertedId,
       ]);
-      const sheetsSync = await pushTablesToAppsScript(['users']);
-      res.status(201).json({ account: created, sheetsSync });
+      res.status(201).json({ account: created });
     } catch (err: unknown) {
       if (isUniqueConstraintError(err)) {
         res.status(409).json({ error: 'Email akun sudah terdaftar.' });
@@ -1919,8 +1914,7 @@ apiRouter.patch(
     }
 
     const updated = await dbGet('SELECT id, name, email, role, is_active, created_at FROM users WHERE id = ?', [id]);
-    const sheetsSync = await pushTablesToAppsScript(['users']);
-    res.json({ account: updated, sheetsSync });
+    res.json({ account: updated });
   }),
 );
 
@@ -1962,8 +1956,7 @@ apiRouter.delete(
     }
 
     await dbRun('DELETE FROM users WHERE id = ?', [id]);
-    const sheetsSync = await pushTablesToAppsScript(['users']);
-    res.json({ ok: true, sheetsSync });
+    res.json({ ok: true });
   }),
 );
 

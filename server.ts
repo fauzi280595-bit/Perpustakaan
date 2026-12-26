@@ -11,10 +11,9 @@ import { apiRouter } from './server/routes.ts';
 async function startServer(): Promise<void> {
   await ensureDbInitialized();
   await ensureSystemSuperAdminUser();
+  triggerInitialSheetsSync();
+  startPeriodicSheetsSync();
   startEmailNotificationScheduler();
-
-  void triggerInitialSheetsSync();
-  startPeriodicSheetsSync(45_000);
 
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
